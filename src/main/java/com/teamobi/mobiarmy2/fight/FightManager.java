@@ -85,6 +85,7 @@ public class FightManager implements IFightManager {
     private int teamBlueSkippedTurns = 0;
     private int teamRedSkippedTurns = 0;
     private boolean hasActionInTurn = false;
+    private boolean hasShotInTurn = false;// Người chơi đã bắn trong lượt hiện tại (chỉ áp dụng lệnh bắn từ client)
 
     public FightManager(FightWait fightWait, ClanService clanService, MessageSender messageSender) {
         this.fightWait = fightWait;
@@ -269,6 +270,13 @@ public class FightManager implements IFightManager {
                 return;
             }
 
+            // Mỗi lượt chỉ được bắn một lần: chặn gói bắn gửi lặp (lag, bấm đúp, client gian lận)
+            // trong khoảng chờ chuyển lượt sau phát bắn đầu tiên
+            if (hasShotInTurn) {
+                return;
+            }
+            hasShotInTurn = true;
+
             // Cập nhật vị trí người chơi
             player.updateXY(x, y);
 
@@ -409,6 +417,7 @@ public class FightManager implements IFightManager {
         teamBlueSkippedTurns = 0;
         teamRedSkippedTurns = 0;
         hasActionInTurn = false;
+        hasShotInTurn = false;
         countdownTimer.stop();
         bulletManager.resetBullets();
     }
@@ -999,6 +1008,9 @@ public class FightManager implements IFightManager {
      */
     public void doNextTurn() {
         log.info("Turn {} complete. Processing next turn...", turnCount);
+
+        // Lượt mới: cho phép bắn lại
+        hasShotInTurn = false;
 
         if (turnCount > 0) {
             if (!isBossTurn && playerTurn != -1 && players[playerTurn] != null) {
