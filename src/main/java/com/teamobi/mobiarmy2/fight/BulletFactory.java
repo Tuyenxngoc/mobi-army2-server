@@ -10,6 +10,30 @@ import java.util.List;
 public class BulletFactory {
     private static final boolean MAGENTA_NEW_BULLET = true;
 
+    /**
+     * Bullet id fired by a playable character without items or special skills.
+     *
+     * <p>Phải khớp với các nhánh {@code case} theo characterId trong {@link #createBullets}.
+     * Thêm nhân vật chơi được mới thì cập nhật cả hai nơi.
+     *
+     * @return the bullet id, or -1 if the character is not playable (e.g. a boss)
+     */
+    public static int getDefaultBulletId(int characterId) {
+        return switch (characterId) {
+            case 0 -> 0;   // Gunner
+            case 1 -> 1;   // Aka
+            case 2 -> 2;   // 3 tia
+            case 3 -> 9;   // King Kong
+            case 4 -> 10;  // Rocket
+            case 5 -> 11;  // Granos
+            case 6 -> 19;  // Chicky
+            case 7 -> 21;  // Tazran
+            case 8 -> 17;  // Apache
+            case 9 -> 49;  // Magenta
+            default -> -1;
+        };
+    }
+
     public static int[] getInitTrajectory(Player pl, int angle, int force, int radius) {
         int cos = Utils.cos(angle);
         int sin = Utils.sin(angle);

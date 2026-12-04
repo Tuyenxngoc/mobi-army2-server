@@ -7,11 +7,13 @@ import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.MessageSender;
 import com.teamobi.mobiarmy2.util.RandomUtil;
 import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.List;
 
+@Slf4j
 public class TrainingManager implements IFightBase {
     private final User trainingUser;
     private final Player[] players;
@@ -173,26 +175,43 @@ public class TrainingManager implements IFightBase {
     @Override
     public void handlePlayerShoot(int userId, byte bullId, short x, short y, short angle, byte force, byte force2, byte numShoot) {
         Player player = getPlayerTurn();
+        if (player == null) {// Chưa startGame
+            return;
+        }
 
-        // Cập nhật vị trí người chơi
-        player.updateXY(x, y);
+        // Luật luyện tập: chỉ bắn đạn mặc định của nhân vật đang tập (không item, không đạn nhân vật khác).
+        // Đạn sai thì bỏ qua: không gửi gói bắn rỗng, không chuyển lượt
+        if (bullId != BulletFactory.getDefaultBulletId(player.getCharacterId())) {
+            return;
+        }
 
-        // Lưu tọa độ ban đầu của người chơi trước khi bắn
-        int xS = player.getX();
-        int yS = player.getY();
+        // Luật luyện tập: mỗi lượt một phát, không cho client tự đặt bắn đôi/bắn nhiều viên
+        numShoot = 1;
 
-        // Tạo đạn và cập nhật quỹ đạo
-        bulletManager.addShoot(player, bullId, angle, force, force2, numShoot);
-        bulletManager.updateBullets();
+        try {
+            // Cập nhật vị trí người chơi
+            player.updateXY(x, y);
 
-        // Gủi ms bắn đạn
-        sendFireArmyPacket(bullId, xS, yS, angle, force2, numShoot, player);
+            // Lưu tọa độ ban đầu của người chơi trước khi bắn
+            int xS = player.getX();
+            int yS = player.getY();
 
-        // Xóa các đạn đã bắn
-        bulletManager.resetBullets();
+            // Tạo đạn và cập nhật quỹ đạo
+            bulletManager.addShoot(player, bullId, angle, force, force2, numShoot);
+            bulletManager.updateBullets();
 
-        // Chuyển lượt chơi tiếp theo
-        doNextTurn();
+            // Gủi ms bắn đạn
+            sendFireArmyPacket(bullId, xS, yS, angle, force2, numShoot, player);
+
+            // Chuyển lượt chơi tiếp theo
+            doNextTurn();
+        } catch (Exception e) {
+            log.error("Training shot failed: userId={}, characterId={}, bullId={}",
+                    userId, player.getCharacterId(), bullId, e);
+        } finally {
+            // Xóa các đạn đã bắn, kể cả khi lỗi để lượt sau không dính đạn cũ
+            bulletManager.resetBullets();
+        }
     }
 
     private void sendFireArmyPacket(byte bullId, int xS, int yS, short angle, byte force2, byte numShoot,

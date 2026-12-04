@@ -121,6 +121,8 @@ public class FightManagerMessageHandler extends BaseMessageHandler {
 
             us().setState(UserState.WAITING);
             us().getTrainingManager().stopTraining();
+            // Bỏ tham chiếu để giải phóng bản sao map; lần tập sau sẽ tạo mới qua initializeTrainingManager()
+            us().setTrainingManager(null);
 
             ms = new Message(Cmd.TRAINING);
             DataOutputStream ds = ms.writer();
