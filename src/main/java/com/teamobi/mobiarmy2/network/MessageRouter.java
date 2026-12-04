@@ -104,7 +104,9 @@ public class MessageRouter {
 
                 case Cmd.FIRE_ARMY -> fightManagerMessageHandler.handleShot(ms);
 
-                case Cmd.SHOOT_RESULT -> fightManagerMessageHandler.processShootingResult();
+                case Cmd.SHOOT_RESULT -> {
+                    // Server tự quyết thời điểm chuyển lượt (ShotTiming); bỏ qua để không log "not supported"
+                }
 
                 case Cmd.USE_ITEM -> fightManagerMessageHandler.handleUseItem(ms);
 

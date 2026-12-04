@@ -57,8 +57,8 @@ public class FightManager implements IFightManager {
     @Getter
     private final FightMapManager fightMapManager;
     private final BulletManager bulletManager;
-    private final CountdownTimer countdownTimer;
     private final ScheduledExecutorService fightLoop = Executors.newSingleThreadScheduledExecutor();
+    private final TurnTimer turnTimer = new TurnTimer(fightLoop);
     private final List<Boss> pendingBosses = new ArrayList<>();
     private final ClanService clanService;
     private final MessageSender messageSender;
@@ -79,9 +79,6 @@ public class FightManager implements IFightManager {
     private long startTime;
     private int nextBossId = -10;
 
-    private ScheduledFuture<?> autoNextTurnTask;
-    private long lastShootTime;
-
     private int teamBlueSkippedTurns = 0;
     private int teamRedSkippedTurns = 0;
     private boolean hasActionInTurn = false;
@@ -94,7 +91,6 @@ public class FightManager implements IFightManager {
         this.players = new Player[MAX_ELEMENT_FIGHT];
         this.fightMapManager = new FightMapManager();
         this.bulletManager = new BulletManager(this, fightMapManager);
-        this.countdownTimer = new CountdownTimer(MAX_PLAY_TIME + 10, this::nextTurn);
     }
 
     /**
@@ -345,7 +341,8 @@ public class FightManager implements IFightManager {
             sendUpdateCoordinates(player.getIndex());
 
             // Nếu người chơi chết trong lượt của mình (rơi vực), chuyển lượt ngay lập tức
-            if (player.isDead() && player.getIndex() == getCurrentTurn()) {
+            // Đã bắn thì để hẹn giờ chờ đạn kết thúc lượt, tránh cắt ngang animation
+            if (player.isDead() && player.getIndex() == getCurrentTurn() && !hasShotInTurn) {
                 doNextTurn();
             }
         }));
@@ -418,7 +415,7 @@ public class FightManager implements IFightManager {
         teamRedSkippedTurns = 0;
         hasActionInTurn = false;
         hasShotInTurn = false;
-        countdownTimer.stop();
+        turnTimer.cancel();
         bulletManager.resetBullets();
     }
 
@@ -1009,6 +1006,9 @@ public class FightManager implements IFightManager {
     public void doNextTurn() {
         log.info("Turn {} complete. Processing next turn...", turnCount);
 
+        // Mọi đường kết thúc lượt đều qua đây: hủy hẹn giờ cũ để không chuyển lượt hai lần
+        turnTimer.cancel();
+
         // Lượt mới: cho phép bắn lại
         hasShotInTurn = false;
 
@@ -1140,25 +1140,20 @@ public class FightManager implements IFightManager {
         // Gửi thông báo lượt chơi tiếp theo
         sendNextTurnMessage(isBossTurn ? bossTurn : playerTurn);
 
-        // Cài đồng hồ đếm ngược
-        if (isBossTurn) {
-            countdownTimer.stop();// Boss không có giới hạn thời gian
-        } else {
-            countdownTimer.reset();// Người chơi có giới hạn thời gian
-        }
-
-        // Thực hiện hành động của boss trong lượt
         if (isBossTurn) {
             Boss boss = (Boss) players[bossTurn];
 
-            // Đợi 2 giây trước khi boss hành động
-            fightLoop.schedule(wrap(() -> {
+            // Boss không giới hạn thời gian; đợi 2 giây rồi hành động
+            turnTimer.schedule(2000, wrap(() -> {
                 if (turnCount == 1) {
                     doNextTurn();
                 } else {
                     boss.turnAction();
                 }
-            }), 2, TimeUnit.SECONDS);
+            }));
+        } else {
+            // Hết giờ mà người chơi chưa bắn thì tự chuyển lượt
+            turnTimer.schedule((MAX_PLAY_TIME + 10) * 1000L, wrap(this::doNextTurn));
         }
     }
 
@@ -1566,52 +1561,18 @@ public class FightManager implements IFightManager {
         // Gủi ms bắn đạn
         sendFireArmyPacket(bullId, xS, yS, angle, force2, numShoot, player);
 
+        int longestTrajectory = 0;
+        for (Bullet bullet : bulletManager.getBullets()) {
+            longestTrajectory = Math.max(longestTrajectory, bullet.getTrajectory().size());
+        }
+
         // Xóa các đạn đã bắn
         bulletManager.resetBullets();
 
-        // Chuyển lượt mới
+        // Server tự quyết thời điểm chuyển lượt theo ước lượng thời gian vẽ đạn, không chờ tín hiệu client
         if (isNextTurn) {
-            lastShootTime = System.currentTimeMillis();
-
-            // Hủy bộ đếm thời gian tự động chuyển lượt nếu đang tồn tại
-            if (autoNextTurnTask != null && !autoNextTurnTask.isDone()) {
-                autoNextTurnTask.cancel(false);
-            }
-
-            // Nếu là Boss bắn (isBossTurn), mặc định 2s tự đổi lượt
-            // Nếu là Player bắn, 5s timeout nếu không nhận được SHOOT_RESULT
-            int timeout = isBossTurn ? 2 : 5;
-            autoNextTurnTask = fightLoop.schedule(wrap(this::doNextTurn), timeout, TimeUnit.SECONDS);
+            turnTimer.schedule(ShotTiming.estimateMs(longestTrajectory, numShoot), wrap(this::doNextTurn));
         }
-    }
-
-    public void handlePlayerShootResult(int userId) {
-        fightLoop.submit(wrap(() -> {
-            Player player = getPlayerTurn();
-            // Nếu không phải trong trạng thái chờ thì bỏ qua
-            if (autoNextTurnTask == null || autoNextTurnTask.isDone() || player == null) {
-                return;
-            }
-
-            // Chỉ chấp nhận báo cáo từ chính người chơi vừa bắn
-            if (player.getUser() == null || player.getUser().getUserId() != userId) {
-                return;
-            }
-
-            // Hủy bộ đếm thời gian Timeout
-            autoNextTurnTask.cancel(false);
-
-            // Kiểm tra xem đã đủ 2s từ lúc bắn chưa
-            long elapsedDelay = System.currentTimeMillis() - lastShootTime;
-
-            if (elapsedDelay < 2000) {
-                // Nếu chưa tới 2s thì chờ cho đủ 2s
-                fightLoop.schedule(wrap(this::doNextTurn), 2000 - elapsedDelay, TimeUnit.MILLISECONDS);
-            } else {
-                // Nếu thời gian chờ đã hơn 2s thì gọi chuyển lượt luôn
-                doNextTurn();
-            }
-        }));
     }
 
     private void sendFireArmyPacket(byte bullId, int xS, int yS, short angle, byte force2, byte numShoot,

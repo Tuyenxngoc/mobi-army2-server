@@ -50,12 +50,6 @@ public class FightManagerMessageHandler extends BaseMessageHandler {
         fm().handlePlayerShoot(us().getUserId(), bullId, x, y, angle, force, force2, numShoot);
     }
 
-    public void processShootingResult() {
-        // Client vẽ xong đạn bay và xử lý va chạm, gửi kết quả về server
-        // Theo logic thì sau khi client gủi thì mói đổi lượt, hoặc quá thời gian chờ
-        fm().handlePlayerShootResult(us().getUserId());
-    }
-
     public void handleUseItem(Message ms) throws IOException {
         byte itemIndex = ms.reader().readByte();
         if (itemIndex != 100) {
