@@ -1,0 +1,313 @@
+package com.teamobi.mobiarmy2.fight;
+
+import com.teamobi.mobiarmy2.entity.User;
+import com.teamobi.mobiarmy2.fight.bullet.BalloonLazer;
+import com.teamobi.mobiarmy2.fight.bullet.ChickyTrung;
+import com.teamobi.mobiarmy2.fight.bullet.ItemBomHenGio;
+import com.teamobi.mobiarmy2.fight.bullet.ItemTenLua;
+import com.teamobi.mobiarmy2.fight.bullet.ItemVoiRong;
+import com.teamobi.mobiarmy2.fight.bullet.ItemXuyenDat;
+import org.junit.jupiter.api.Test;
+
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class MissingBulletsTest {
+
+    @Test
+    void balloonLazerTargetsClosestPlayerAndTerminatesCleanly() throws Exception {
+        FightManager fm = new FightManager(null, null, null);
+        FightMapManager map = setupMap(fm, 500, 300, 0, 200, 500, 50);
+
+        // Không có player nào -> kết thúc an toàn, không treo vòng lặp
+        Player boss = new Player(fm, (byte) 17, (short) 250, (short) 80, (short) 40, (short) 40, 1000, 0);
+        BulletManager bm = new BulletManager(fm, map);
+        BalloonLazer noTargetLazer = new BalloonLazer(bm, 200, boss, 250, 80);
+        bm.addBullet(noTargetLazer);
+        bm.updateBullets();
+        assertTrue(noTargetLazer.isCollected());
+
+        // Có player đứng trên đất tại (180, 200) -> tia nhảy tới (180, 200) và nổ
+        User user = new User(null, null);
+        user.setUserId(7);
+        Player target = new Player(fm, (byte) 0, (short) 180, (short) 200, (short) 24, (short) 24, 1000, 0);
+        target.setUser(user);
+        fm.getPlayers()[0] = target;
+        setField(fm, "totalPlayers", 1);
+
+        bm.resetBullets();
+        BalloonLazer lazer = new BalloonLazer(bm, 200, boss, 250, 80);
+        bm.addBullet(lazer);
+        bm.updateBullets();
+
+        assertTrue(lazer.isCollected());
+        assertEquals(180, lazer.getX());
+        assertEquals(200, lazer.getY());
+        assertFalse(lazer.getTrajectory().isEmpty());
+    }
+
+    @Test
+    void itemXuyenDatPassesThroughMapAndStopsAtForceLimitOrPlayerHit() throws Exception {
+        FightManager fm = new FightManager(null, null, null);
+        // Tường đất dày từ x=100..250, y=0..300
+        FightMapManager map = setupMap(fm, 500, 300, 100, 0, 150, 300);
+        Player shooter = new Player(fm, (byte) 0, (short) 50, (short) 150, (short) 24, (short) 24, 1000, 0);
+
+        BulletManager bm = new BulletManager(fm, map);
+        // force = 20 -> maxFrames = 10; bay xuyên tường (vx = 10 -> x = 150) mà không nổ vào đất
+        ItemXuyenDat passThrough = new ItemXuyenDat(bm, 300, shooter, 50, 150, 10, 0, (byte) 20);
+        bm.addBullet(passThrough);
+        bm.updateBullets();
+
+        assertTrue(passThrough.isCollected());
+        assertEquals(150, passThrough.getX(), "Must pass through solid ground up to force/2 frames");
+        assertTrue(map.getHoles().isEmpty(), "Passing through ground must not trigger map collision");
+
+        // Đặt mục tiêu đứng sau tường ở (140, 150) -> đạn xuyên đất dừng lại khi trúng mục tiêu
+        User enemyUser = new User(null, null);
+        enemyUser.setUserId(9);
+        Player enemy = new Player(fm, (byte) 0, (short) 140, (short) 155, (short) 24, (short) 24, 1000, 0);
+        enemy.setUser(enemyUser);
+        fm.getPlayers()[0] = enemy;
+        setField(fm, "totalPlayers", 1);
+
+        bm.resetBullets();
+        ItemXuyenDat hitEnemy = new ItemXuyenDat(bm, 300, shooter, 50, 150, 10, 0, (byte) 30);
+        bm.addBullet(hitEnemy);
+        bm.updateBullets();
+
+        assertTrue(hitEnemy.isCollected());
+        assertTrue(hitEnemy.getX() >= 125 && hitEnemy.getX() <= 155, "Must stop upon colliding with enemy behind wall");
+    }
+
+    @Test
+    void itemVoiRongRegistersTornadoDeflectsBulletsAndExpires() throws Exception {
+        FightManager fm = new FightManager(null, null, null);
+        FightMapManager map = setupMap(fm, 500, 300, 0, 200, 500, 50);
+        Player shooter = new Player(fm, (byte) 0, (short) 50, (short) 180, (short) 24, (short) 24, 1000, 0);
+
+        BulletManager bm = new BulletManager(fm, map);
+        ItemVoiRong tornadoShot = new ItemVoiRong(bm, shooter, 150, 190, 0, 10);
+        bm.addBullet(tornadoShot);
+        bm.updateBullets();
+
+        assertTrue(bm.hasVoiRong(), "Tornado must be registered when ItemVoiRong lands");
+        assertEquals(1, bm.getVoiRongs().size());
+
+        // Đạn bay qua vùng [vr.x - 5, vr.x + 10] bị lệch vx -= 2, vy -= 2
+        Bullet probe = new Bullet(bm, (byte) 0, 100, shooter, 150, 100, 10, 0, 0, 0);
+        probe.update();
+        assertEquals(8, probe.getVx(), "Bullet vx must be deflected by -2 inside tornado");
+        assertEquals(-2, probe.getVy(), "Bullet vy must be deflected by -2 inside tornado");
+
+        // Tồn tại 3 lượt (count 3 -> 2 -> 1 -> 0 -> -1 bị xóa)
+        for (int i = 0; i < 3; i++) {
+            bm.tickVoiRongs();
+            assertTrue(bm.hasVoiRong());
+        }
+        bm.tickVoiRongs();
+        assertFalse(bm.hasVoiRong(), "Tornado must expire after its turn duration");
+    }
+
+    @Test
+    void itemBomHenGioPlacesBombAndDetonatesAfterCountdown() throws Exception {
+        FightManager fm = new FightManager(null, null, null);
+        FightMapManager map = setupMap(fm, 500, 300, 0, 200, 500, 50);
+        Player shooter = new Player(fm, (byte) 0, (short) 50, (short) 180, (short) 24, (short) 24, 1000, 0);
+
+        List<String> events = new ArrayList<>();
+        IFightManager spyFm = new FightManager(null, null, null) {
+            @Override
+            public void sendBombPlaced(int bombId, int x, int y) {
+                events.add("placed:" + bombId + ":" + x + ":" + y);
+            }
+
+            @Override
+            public void sendBombExplode(int bombId) {
+                events.add("explode:" + bombId);
+            }
+        };
+
+        BulletManager bm = new BulletManager(spyFm, map);
+        ItemBomHenGio bombShot = new ItemBomHenGio(bm, 500, shooter, 150, 190, 0, 10);
+        bm.addBullet(bombShot);
+        bm.updateBullets();
+
+        assertTrue(bombShot.isCollected());
+        assertTrue(map.getHoles().isEmpty(), "Time bomb must not dig hole immediately when planted");
+
+        // Lượt kết thúc phát bắn: bom được kích hoạt (count=5) và gửi gói đặt bom
+        bm.tickAndFlushBombs(spyFm);
+        assertEquals(List.of("placed:0:150:200"), events);
+
+        // 3 lượt kế tiếp (count 5->4->3->2): chưa nổ
+        bm.tickAndFlushBombs(spyFm);
+        bm.tickAndFlushBombs(spyFm);
+        bm.tickAndFlushBombs(spyFm);
+        assertEquals(1, events.size(), "Bomb must not explode before countdown reaches 1");
+
+        // Lượt thứ 4 (count 2->1): kích nổ, đào hố và gửi gói nổ bom
+        bm.tickAndFlushBombs(spyFm);
+        assertEquals(List.of("placed:0:150:200", "explode:0"), events);
+        assertFalse(map.getHoles().isEmpty(), "Detonated time bomb must dig a hole on the map");
+    }
+
+    @Test
+    void chickyTrungDetectsCollisionWithinInitialEightPixelDrop() throws Exception {
+        FightManager fm = new FightManager(null, null, null);
+        // Lớp đất mỏng dày 2px ở y=104..105 (nằm trong đoạn rơi 8px từ y=100 -> y=108)
+        FightMapManager map = setupMap(fm, 500, 300, 0, 104, 500, 2);
+        Player shooter = new Player(fm, (byte) 4, (short) 50, (short) 100, (short) 24, (short) 24, 1000, 0);
+
+        BulletManager bm = new BulletManager(fm, map);
+        ChickyTrung egg = new ChickyTrung(bm, (byte) 20, 200, shooter, 150, 100, 0, 0, 10, 30);
+        bm.addBullet(egg);
+        bm.updateBullets();
+
+        assertTrue(egg.isCollected());
+        assertEquals(104, egg.getY(), "Egg must collide with thin ground at y=104 instead of tunneling past it");
+    }
+
+    @Test
+    void itemTenLuaDisablesParentCollisionAndSplitsOnlyOnce() throws Exception {
+        FightManager fm = new FightManager(null, null, null);
+        FightMapManager map = setupMap(fm, 500, 300, 0, 200, 500, 50);
+        BulletManager bm = new BulletManager(fm, map);
+        Player shooter = new Player(fm, (byte) 0, (short) 50, (short) 100, (short) 24, (short) 24, 1000, 0);
+
+        ItemTenLua parent = new ItemTenLua(bm, 150, shooter, 50, 100, 10, -5, (byte) 3);
+        assertFalse(parent.isCanCollide());
+
+        bm.addBullet(parent);
+        bm.updateBullets();
+
+        // 1 viên mẹ + đúng 3 viên con (không được tách lần 2 khi viên mẹ chạm đất)
+        assertEquals(4, bm.getBullets().size(), "ItemTenLua must split into 3 children at most once");
+    }
+
+    @Test
+    void balloonLazerFallsToGroundWhenTargetIsSmokeBlindedInMidAir() throws Exception {
+        FightManager fm = new FightManager(null, null, null);
+        FightMapManager map = setupMap(fm, 500, 300, 0, 200, 500, 50);
+
+        User user = new User(null, null);
+        user.setUserId(11);
+        Player target = new Player(fm, (byte) 0, (short) 180, (short) 120, (short) 24, (short) 24, 1000, 0);
+        target.setUser(user);
+        target.setEyeSmokeCount((byte) 3); // isCollision() trả về false
+        fm.getPlayers()[0] = target;
+        setField(fm, "totalPlayers", 1);
+
+        Player boss = new Player(fm, (byte) 17, (short) 250, (short) 80, (short) 40, (short) 40, 1000, 0);
+        BulletManager bm = new BulletManager(fm, map);
+        BalloonLazer lazer = new BalloonLazer(bm, 200, boss, 250, 80);
+        bm.addBullet(lazer);
+        bm.updateBullets();
+
+        assertTrue(lazer.isCollected(), "BalloonLazer must not infinite-loop when target is smoke-blinded in mid-air");
+        assertEquals(180, lazer.getX());
+        assertEquals(200, lazer.getY(), "BalloonLazer must fall onto ground below target");
+    }
+
+    @Test
+    void itemVoiRongAndItemBomHenGioIgnoreOutOfBoundsImpact() throws Exception {
+        FightManager fm = new FightManager(null, null, null);
+        FightMapManager map = setupMap(fm, 500, 300, 0, 290, 100, 10);
+        Player shooter = new Player(fm, (byte) 0, (short) 490, (short) 100, (short) 24, (short) 24, 1000, 0);
+
+        BulletManager bm = new BulletManager(fm, map);
+        bm.addBullet(new ItemVoiRong(bm, shooter, 490, 100, 50, 0));
+        bm.addBullet(new ItemBomHenGio(bm, 500, shooter, 490, 100, 50, 0));
+        bm.updateBullets();
+
+        assertFalse(bm.hasVoiRong(), "Out-of-bounds ItemVoiRong must not spawn a tornado");
+        bm.tickAndFlushBombs(fm);
+        assertTrue(bm.getActiveBombs().isEmpty(), "Out-of-bounds ItemBomHenGio must not plant a bomb");
+    }
+
+    @Test
+    void multipleTimeBombsOnStaggeredTurnsKeepIndependentIdsAndCountdowns() throws Exception {
+        FightManager fm = new FightManager(null, null, null);
+        FightMapManager map = setupMap(fm, 500, 300, 0, 200, 500, 50);
+        Player shooter = new Player(fm, (byte) 0, (short) 50, (short) 180, (short) 24, (short) 24, 1000, 0);
+
+        List<String> events = new ArrayList<>();
+        IFightManager spyFm = new FightManager(null, null, null) {
+            @Override
+            public void sendBombPlaced(int bombId, int x, int y) {
+                events.add("placed:" + bombId);
+            }
+
+            @Override
+            public void sendBombExplode(int bombId) {
+                events.add("explode:" + bombId);
+            }
+        };
+
+        BulletManager bm = new BulletManager(spyFm, map);
+
+        // Lượt 1: đặt bom 0
+        bm.addBullet(new ItemBomHenGio(bm, 500, shooter, 150, 190, 0, 10));
+        bm.updateBullets();
+        bm.resetBullets();
+        bm.tickAndFlushBombs(spyFm); // placed:0 (count=5)
+
+        // Lượt 2: bom 0 (5->4), đặt bom 1 (count=5)
+        bm.addBullet(new ItemBomHenGio(bm, 500, shooter, 250, 190, 0, 10));
+        bm.updateBullets();
+        bm.resetBullets();
+        bm.tickAndFlushBombs(spyFm); // placed:1
+
+        // Lượt 3: bom 0 (4->3), bom 1 (5->4)
+        bm.tickAndFlushBombs(spyFm);
+        // Lượt 4: bom 0 (3->2), bom 1 (4->3)
+        bm.tickAndFlushBombs(spyFm);
+        assertEquals(List.of("placed:0", "placed:1"), events);
+
+        // Lượt 5: bom 0 nổ (2->1), bom 1 còn (3->2)
+        bm.tickAndFlushBombs(spyFm);
+        assertEquals(List.of("placed:0", "placed:1", "explode:0"), events);
+
+        // Lượt 6: bom 1 nổ (2->1) giữ nguyên id=1
+        bm.tickAndFlushBombs(spyFm);
+        assertEquals(List.of("placed:0", "placed:1", "explode:0", "explode:1"), events);
+        assertTrue(bm.getActiveBombs().isEmpty());
+    }
+
+    @Test
+    void itemXuyenDatWithZeroForceStillTerminatesSafely() throws Exception {
+        FightManager fm = new FightManager(null, null, null);
+        FightMapManager map = setupMap(fm, 500, 300, 0, 200, 500, 50);
+        Player shooter = new Player(fm, (byte) 0, (short) 50, (short) 100, (short) 24, (short) 24, 1000, 0);
+
+        BulletManager bm = new BulletManager(fm, map);
+        ItemXuyenDat zeroForce = new ItemXuyenDat(bm, 200, shooter, 50, 100, 5, 0, (byte) 0);
+        bm.addBullet(zeroForce);
+        bm.updateBullets();
+
+        assertTrue(zeroForce.isCollected());
+    }
+
+    private static FightMapManager setupMap(FightManager fm, int mapW, int mapH,
+                                            int tileX, int tileY, int tileW, int tileH) throws Exception {
+        FightMapManager map = fm.getFightMapManager();
+        setField(map, "width", (short) mapW);
+        setField(map, "height", (short) mapH);
+        int[] pixels = new int[tileW * tileH];
+        Arrays.fill(pixels, 0xFF00FF00);
+        map.addNewTiles(new MapTile(1, (short) tileX, (short) tileY, new ImageData(tileW, tileH, pixels), true));
+        return map;
+    }
+
+    private static void setField(Object target, String name, Object value) throws Exception {
+        Field field = target.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
+    }
+}

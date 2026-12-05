@@ -1,9 +1,11 @@
 package com.teamobi.mobiarmy2.fight;
 
+import com.teamobi.mobiarmy2.fight.bullet.ItemBomHenGio;
 import lombok.Getter;
 import lombok.Setter;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 
 @Getter
@@ -16,6 +18,22 @@ public class BulletManager {
     private byte superType;
     private short superX;
     private short superY;
+    private final List<VoiRong> voiRongs = new ArrayList<>();
+    private final List<BomHenGio> activeBombs = new ArrayList<>();
+    private final List<ItemBomHenGio> pendingBombs = new ArrayList<>();
+    private int nextBombId = 0;
+
+    public static class VoiRong {
+        public final int x;
+        public final int y;
+        public int remainingTurns;
+
+        public VoiRong(int x, int y, int remainingTurns) {
+            this.x = x;
+            this.y = y;
+            this.remainingTurns = remainingTurns;
+        }
+    }
 
     public BulletManager(IFightBase fightManager, FightMapManager fightMapManager) {
         this.fightManager = fightManager;
@@ -37,6 +55,71 @@ public class BulletManager {
 
     public void addBullet(Bullet bullet) {
         bullets.add(bullet);
+    }
+
+    public void addVoiRong(int x, int y, int turns) {
+        voiRongs.add(new VoiRong(x, y, turns));
+    }
+
+    public boolean hasVoiRong() {
+        return !voiRongs.isEmpty();
+    }
+
+    /**
+     * Decrements remaining turns of active tornadoes and removes expired ones.
+     */
+    public void tickVoiRongs() {
+        Iterator<VoiRong> it = voiRongs.iterator();
+        while (it.hasNext()) {
+            VoiRong vr = it.next();
+            vr.remainingTurns--;
+            if (vr.remainingTurns < 0) {
+                it.remove();
+            }
+        }
+    }
+
+    public void addPendingBomb(ItemBomHenGio bomb) {
+        pendingBombs.add(bomb);
+    }
+
+    /**
+     * Ticks active time bombs (detonating those reaching countdown 1), then activates bombs placed in the turn
+     * that just ended so newly placed bombs do not lose a turn immediately.
+     */
+    public void tickAndFlushBombs(IFightManager fm) {
+        Iterator<BomHenGio> it = activeBombs.iterator();
+        while (it.hasNext()) {
+            BomHenGio bom = it.next();
+            bom.count--;
+            if (bom.count <= 1) {
+                it.remove();
+                handleCollision((short) bom.X, (short) bom.Y, bom.bull);
+                if (fm != null) {
+                    fm.sendBombExplode(bom.id);
+                }
+            }
+        }
+
+        for (ItemBomHenGio pending : pendingBombs) {
+            int id = nextBombId++;
+            BomHenGio bom = new BomHenGio(id, pending, 5);
+            activeBombs.add(bom);
+            if (fm != null) {
+                fm.sendBombPlaced(bom.id, bom.X, bom.Y);
+            }
+        }
+        pendingBombs.clear();
+    }
+
+    /**
+     * Clears match-scoped effects (tornadoes and time bombs) when a match ends or resets.
+     */
+    public void clearMatchState() {
+        voiRongs.clear();
+        activeBombs.clear();
+        pendingBombs.clear();
+        nextBombId = 0;
     }
 
     public void updateBullets() {

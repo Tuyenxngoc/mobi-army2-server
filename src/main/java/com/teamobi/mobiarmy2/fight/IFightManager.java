@@ -53,4 +53,10 @@ public interface IFightManager extends IFightBase {
     void collisionPlayers(short x, short y, Bullet bullet);
 
     void onBulletExplode(short bx, short by, Bullet bullet);
+
+    default void sendBombPlaced(int bombId, int x, int y) {
+    }
+
+    default void sendBombExplode(int bombId) {
+    }
 }

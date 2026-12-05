@@ -156,8 +156,17 @@ public class Bullet {
         applyGravityFieldEffect();
     }
 
-    private void applyGravityFieldEffect() {
-
+    protected void applyGravityFieldEffect() {
+        if (!bulletManager.hasVoiRong()) {
+            return;
+        }
+        for (BulletManager.VoiRong vr : bulletManager.getVoiRongs()) {
+            if (x >= vr.x - 5 && x <= vr.x + 10) {
+                vx -= 2;
+                vy -= 2;
+                break;
+            }
+        }
     }
 
     private void calculateSuperType() {
@@ -208,7 +217,7 @@ public class Bullet {
         }
     }
 
-    private void updateAcceleration() {
+    protected void updateAcceleration() {
         // Tích lũy gia tốc
         vxTemp += Math.abs(ax100);
         vyTemp += Math.abs(ay100);

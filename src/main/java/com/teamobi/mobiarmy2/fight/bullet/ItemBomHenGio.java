@@ -2,6 +2,7 @@ package com.teamobi.mobiarmy2.fight.bullet;
 
 import com.teamobi.mobiarmy2.fight.Bullet;
 import com.teamobi.mobiarmy2.fight.BulletManager;
+import com.teamobi.mobiarmy2.fight.FightMapManager;
 import com.teamobi.mobiarmy2.fight.Player;
 
 public class ItemBomHenGio extends Bullet {
@@ -16,7 +17,12 @@ public class ItemBomHenGio extends Bullet {
     public void update() {
         super.update();
         if (isCollected) {
-            // Trigger the effect of the ItemBomHenGio when collected
+            FightMapManager map = bulletManager.getFightMapManager();
+            if (x >= 0 && x < map.getWidth() && y < map.getHeight()) {
+                // Bật lại va chạm để khi hết giờ đếm ngược bom sẽ gây sát thương và phá đất
+                canCollide = true;
+                bulletManager.addPendingBomb(this);
+            }
         }
     }
 }

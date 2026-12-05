@@ -2,6 +2,7 @@ package com.teamobi.mobiarmy2.fight.bullet;
 
 import com.teamobi.mobiarmy2.fight.Bullet;
 import com.teamobi.mobiarmy2.fight.BulletManager;
+import com.teamobi.mobiarmy2.fight.FightMapManager;
 import com.teamobi.mobiarmy2.fight.Player;
 
 public class ItemVoiRong extends Bullet {
@@ -15,7 +16,10 @@ public class ItemVoiRong extends Bullet {
     public void update() {
         super.update();
         if (isCollected) {
-            // Logic for when the item is collected can be added here
+            FightMapManager map = bulletManager.getFightMapManager();
+            if (x >= 0 && x < map.getWidth() && y < map.getHeight()) {
+                bulletManager.addVoiRong(x, y, 3);
+            }
         }
     }
 }

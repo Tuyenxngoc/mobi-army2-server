@@ -469,6 +469,7 @@ public class FightManager implements IFightManager {
         holeAckIndex.clear();
         turnTimer.cancel();
         bulletManager.resetBullets();
+        bulletManager.clearMatchState();
     }
 
     private boolean isBossRoom() {
@@ -1186,6 +1187,10 @@ public class FightManager implements IFightManager {
                 }
             }
             hasActionInTurn = false;
+
+            // Cập nhật vòi rồng và bom hẹn giờ trước khi kiểm tra rơi vực và kết quả thắng/thua
+            bulletManager.tickVoiRongs();
+            bulletManager.tickAndFlushBombs(this);
         }
 
         // Cập nhật vị trí y của các player
@@ -2086,6 +2091,36 @@ public class FightManager implements IFightManager {
             }
         } catch (IOException e) {
             log.error("Failed to send CHECK_MAKE_HOLE ack", e);
+        }
+    }
+
+    @Override
+    public void sendBombPlaced(int bombId, int x, int y) {
+        try {
+            Message ms = new Message(Cmd.TIME_BOMB);
+            DataOutputStream ds = ms.writer();
+            ds.writeByte(0);
+            ds.writeByte(bombId);
+            ds.writeInt(x);
+            ds.writeInt(y);
+            ds.flush();
+            fightWait.sendToTeam(ms);
+        } catch (IOException e) {
+            log.error("Failed to send TIME_BOMB placed packet", e);
+        }
+    }
+
+    @Override
+    public void sendBombExplode(int bombId) {
+        try {
+            Message ms = new Message(Cmd.TIME_BOMB);
+            DataOutputStream ds = ms.writer();
+            ds.writeByte(1);
+            ds.writeByte(bombId);
+            ds.flush();
+            fightWait.sendToTeam(ms);
+        } catch (IOException e) {
+            log.error("Failed to send TIME_BOMB explode packet", e);
         }
     }
 
