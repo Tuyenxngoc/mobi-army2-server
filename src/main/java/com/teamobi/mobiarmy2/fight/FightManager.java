@@ -12,6 +12,7 @@ import com.teamobi.mobiarmy2.fight.aim.AimSolver;
 import com.teamobi.mobiarmy2.fight.aim.BulletProfile;
 import com.teamobi.mobiarmy2.fight.aim.ShotSolution;
 import com.teamobi.mobiarmy2.fight.boss.*;
+import com.teamobi.mobiarmy2.fight.bot.BotBrain;
 import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.MessageSender;
 import com.teamobi.mobiarmy2.server.ClanItemManager;
@@ -1173,8 +1174,15 @@ public class FightManager implements IFightManager {
                 }
             }));
         } else {
-            // Hết giờ mà người chơi chưa bắn thì tự chuyển lượt
-            turnTimer.schedule((MAX_PLAY_TIME + 10) * 1000L, wrap(this::doNextTurn));
+            Player currentPlayer = players[playerTurn];
+            if (currentPlayer != null && currentPlayer.isBot()) {
+                long delayMs = RandomUtil.nextInt(1500, 2500);
+                turnTimer.schedule(delayMs, wrap(() ->
+                        BotBrain.takeTurn(this, currentPlayer, fightWait.getRoomType() == 5)));
+            } else {
+                // Hết giờ mà người chơi chưa bắn thì tự chuyển lượt
+                turnTimer.schedule((MAX_PLAY_TIME + 10) * 1000L, wrap(this::doNextTurn));
+            }
         }
     }
 
@@ -1373,7 +1381,7 @@ public class FightManager implements IFightManager {
 
         for (byte i = 0; i < MAX_USER_FIGHT; i++) {
             Player player = players[i];
-            if (player == null || player.getUser() == null) {
+            if (player == null || player.getUser() == null || player.isBot()) {
                 continue;
             }
             User user = player.getUser();

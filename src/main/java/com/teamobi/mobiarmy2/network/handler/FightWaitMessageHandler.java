@@ -5,6 +5,7 @@ import com.teamobi.mobiarmy2.constant.GameString;
 import com.teamobi.mobiarmy2.constant.UserState;
 import com.teamobi.mobiarmy2.dao.UserDAO;
 import com.teamobi.mobiarmy2.entity.User;
+import com.teamobi.mobiarmy2.fight.bot.BotCommandHandler;
 import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.Session;
 import com.teamobi.mobiarmy2.util.Utils;
@@ -40,6 +41,9 @@ public class FightWaitMessageHandler extends BaseMessageHandler {
     public void handleChatMessage(Message ms) throws IOException {
         String message = ms.reader().readUTF().trim();
         if (message.isEmpty() || message.length() > 100) {
+            return;
+        }
+        if (us().getState() == UserState.WAIT_FIGHT && BotCommandHandler.tryHandle(us().getUserId(), message, fw())) {
             return;
         }
         fw().chatMessage(us().getUserId(), message);

@@ -542,6 +542,10 @@ public class Player {
         items[slot] = -1;
     }
 
+    public boolean isBot() {
+        return user != null && user.isBot();
+    }
+
     public boolean shouldCollide() {
         return true;
     }

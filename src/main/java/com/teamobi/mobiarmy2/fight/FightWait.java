@@ -19,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
@@ -118,8 +119,64 @@ public class FightWait {
         countdownTimer.stop();
     }
 
-    private User getRoomOwner() {
+    public synchronized User getRoomOwner() {
+        if (bossIndex < 0 || bossIndex >= users.length) {
+            return null;
+        }
         return users[bossIndex];
+    }
+
+    private boolean hasHumanPlayer() {
+        for (User user : users) {
+            if (user != null && !user.isBot()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void readyAllBots() {
+        for (byte i = 0; i < users.length; i++) {
+            User user = users[i];
+            if (user != null && user.isBot() && i != bossIndex) {
+                setReady(true, user.getUserId());
+            }
+        }
+    }
+
+    public synchronized boolean addBot(User bot) throws IOException {
+        if (bot == null || !bot.isBot() || started || numPlayers >= maxSetPlayers) {
+            return false;
+        }
+        int before = numPlayers;
+        addUser(bot);
+        if (numPlayers > before) {
+            int slot = getUserIndexByUserId(bot.getUserId());
+            if (slot != -1) {
+                Arrays.fill(items[slot], (byte) -1);
+            }
+            lastPlayerJoinTime = 0;
+            setReady(true, bot.getUserId());
+            return true;
+        }
+        return false;
+    }
+
+    public synchronized int removeAllBots() {
+        if (started) {
+            return 0;
+        }
+        int removed = 0;
+        for (int i = 0; i < users.length; i++) {
+            User user = users[i];
+            if (user != null && user.isBot()) {
+                int botId = user.getUserId();
+                handleUserRemoval(i);
+                notifyPlayerLeave(botId);
+                removed++;
+            }
+        }
+        return removed;
     }
 
     private byte findEmptyUserSlot() {
@@ -152,7 +209,7 @@ public class FightWait {
         User user = getRoomOwner();
         sendMessageKick(bossIndex, "Không start ván");
         handleUserRemoval(bossIndex);
-        if (numPlayers <= 0) {
+        if (numPlayers <= 0 || !hasHumanPlayer()) {
             refreshFightWait();
         } else {
             findNewBoss();
@@ -216,7 +273,7 @@ public class FightWait {
 
     private synchronized void findNewBoss() {
         for (byte i = 0; i < users.length; i++) {
-            if (users[i] != null) {
+            if (users[i] != null && !users[i].isBot()) {
                 changeBoss(i);
                 break;
             }
@@ -292,6 +349,7 @@ public class FightWait {
 
         endTime = System.currentTimeMillis();
         started = false;
+        readyAllBots();
     }
 
     public synchronized void startGame(int userId) {
@@ -465,7 +523,7 @@ public class FightWait {
 
         handleUserRemoval(index);
 
-        if (numPlayers <= 0) {
+        if (numPlayers <= 0 || !hasHumanPlayer()) {
             refreshFightWait();
         } else {
             if (bossIndex == index) {
@@ -508,11 +566,10 @@ public class FightWait {
             return;
         }
 
-        if (readies[index]) {
+        User user = users[index];
+        if (readies[index] && !user.isBot()) {
             return;
         }
-
-        User user = users[index];
         if (giftBoxService.isOpeningGift(user.getUserId())) {
             messageSender.sendServerMessage(roomOwner, GameString.createOpeningGiftMessage(user.getUsername()));
             return;
@@ -526,7 +583,7 @@ public class FightWait {
     public synchronized void handleKickPlayer(int targetUserId, int index, String message) {
         sendMessageKick(index, message);
         handleUserRemoval(index);
-        if (numPlayers <= 0) {
+        if (numPlayers <= 0 || !hasHumanPlayer()) {
             refreshFightWait();
         } else {
             if (bossIndex == index) {
@@ -613,6 +670,7 @@ public class FightWait {
 
         resetReadies();
         money = newMoney;
+        readyAllBots();
 
         try {
             Message ms = new Message(Cmd.SET_MONEY);
@@ -792,6 +850,7 @@ public class FightWait {
         }
 
         resetReadies();
+        readyAllBots();
 
         //Đặt lại bộ đếm thời gian kick
         countdownTimer.reset();
@@ -989,7 +1048,7 @@ public class FightWait {
 
         for (int i = startIndex; i < users.length; i += 2) {
             User us = users[i];
-            if (us != null) {
+            if (us != null && !us.isBot()) {
                 winners.add(us);
             }
         }

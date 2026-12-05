@@ -5,6 +5,7 @@ import com.teamobi.mobiarmy2.constant.GameConstants;
 import com.teamobi.mobiarmy2.constant.UserState;
 import com.teamobi.mobiarmy2.fight.FightWait;
 import com.teamobi.mobiarmy2.fight.TrainingManager;
+import com.teamobi.mobiarmy2.fight.aim.AimDifficulty;
 import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.MessageSender;
 import com.teamobi.mobiarmy2.network.Session;
@@ -62,6 +63,8 @@ public class User {
     private Map<Integer, EquipmentChest> equipmentChest;
     private FightWait fightWait;
     private TrainingManager trainingManager;
+    private boolean bot;
+    private AimDifficulty botDifficulty = AimDifficulty.MEDIUM;
 
     public User(Session session, MessageSender messageSender) {
         this.session = session;
@@ -110,7 +113,7 @@ public class User {
     }
 
     public synchronized void updateXu(int xuUp) {
-        if (xuUp == 0) {
+        if (bot || xuUp == 0) {
             return;
         }
         long sum = xuUp + xu;
@@ -126,7 +129,7 @@ public class User {
     }
 
     public synchronized void updateLuong(int luongUp) {
-        if (luongUp == 0) {
+        if (bot || luongUp == 0) {
             return;
         }
         long sum = luongUp + luong;
@@ -142,7 +145,7 @@ public class User {
     }
 
     public synchronized void updateCup(int cupUp) {
-        if (cupUp == 0) {
+        if (bot || cupUp == 0) {
             return;
         }
         long sum = cupUp + cup;
@@ -162,7 +165,7 @@ public class User {
     }
 
     public synchronized void updateXp(int xpUp, boolean isXpMultiplier) {
-        if (xpUp <= 0) {
+        if (bot || xpUp <= 0) {
             return;
         }
 
@@ -202,7 +205,9 @@ public class User {
             for (byte i = 0; i < 5; i++) {
                 if (equipEntries[i] != null && !equipEntries[i].getEquipment().isDisguise()) {
                     equips[i] = equipEntries[i].getEquipment().getEquipIndex();
-                } else if (EquipmentManager.equipDefault[activeCharacterId][i] != null) {
+                } else if (EquipmentManager.equipDefault != null
+                        && EquipmentManager.equipDefault[activeCharacterId] != null
+                        && EquipmentManager.equipDefault[activeCharacterId][i] != null) {
                     equips[i] = EquipmentManager.equipDefault[activeCharacterId][i].getEquipIndex();
                 } else {
                     equips[i] = -1;
@@ -213,7 +218,7 @@ public class User {
     }
 
     public synchronized void updateFightItems(byte itemIndex, byte quantity) {
-        if (itemIndex < 0 || itemIndex >= fightItems.length) {
+        if (bot || itemIndex < 0 || itemIndex >= fightItems.length) {
             return;
         }
 
@@ -376,7 +381,7 @@ public class User {
     }
 
     public synchronized void updateMission(int missionId, int quantity) {
-        if (missionId < 0 || missionId >= mission.length) {
+        if (bot || missionId < 0 || missionId >= mission.length) {
             return;
         }
         mission[missionId] += quantity;
@@ -462,7 +467,12 @@ public class User {
         if (characterEquips[activeCharacterId][0] != null) {
             return this.characterEquips[activeCharacterId][0].getEquipment().getEquipIndex();
         }
-        return EquipmentManager.equipDefault[activeCharacterId][0].getEquipIndex();
+        if (EquipmentManager.equipDefault != null
+                && EquipmentManager.equipDefault[activeCharacterId] != null
+                && EquipmentManager.equipDefault[activeCharacterId][0] != null) {
+            return EquipmentManager.equipDefault[activeCharacterId][0].getEquipIndex();
+        }
+        return activeCharacterId;
     }
 
     public int calculateTeamPoints(byte bonusPercent) {
@@ -552,6 +562,9 @@ public class User {
     }
 
     public void sendUpdateMoney() {
+        if (bot || messageSender == null) {
+            return;
+        }
         try {
             Message ms = new Message(Cmd.UPDATE_MONEY);
             DataOutputStream ds = ms.writer();
@@ -565,6 +578,9 @@ public class User {
     }
 
     public void sendUpdateCup(int cupUp) {
+        if (bot || messageSender == null) {
+            return;
+        }
         try {
             Message ms = new Message(Cmd.CUP);
             DataOutputStream ds = ms.writer();
@@ -578,6 +594,9 @@ public class User {
     }
 
     public void sendUpdateXp(int xpUp, boolean updateLevel) {
+        if (bot || messageSender == null) {
+            return;
+        }
         try {
             Message ms = new Message(Cmd.UPDATE_EXP);
             DataOutputStream ds = ms.writer();
