@@ -1,53 +1,57 @@
 package com.teamobi.mobiarmy2.fight;
 
-import java.util.Timer;
-import java.util.TimerTask;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
+/**
+ * One-shot countdown timer backed by a shared daemon scheduler.
+ * Safe against stale callbacks when {@link #stop()} or {@link #reset()} is called concurrently.
+ */
 public class CountdownTimer {
+    private static final ScheduledExecutorService SCHEDULER = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "fight-wait-countdown");
+        t.setDaemon(true);
+        return t;
+    });
+
     private final int countdownTime;
     private final Runnable onTimeUpCallback;
-    private Timer timer;
-    private int remainingTime;
+    private ScheduledFuture<?> pending;
+    private long generation;
 
     public CountdownTimer(int countdownTime, Runnable onTimeUpCallback) {
         this.countdownTime = countdownTime;
-        this.remainingTime = countdownTime;
         this.onTimeUpCallback = onTimeUpCallback;
     }
 
-    public void start() {
-        if (timer != null) {
-            timer.cancel(); //Hủy bỏ bộ đếm trước đó nếu nó đang chạy
-        }
-        timer = new Timer();
-        timer.scheduleAtFixedRate(new TimerTask() {
-            @Override
-            public void run() {
-                if (remainingTime > 0) {
-                    remainingTime--;
-                } else {
-                    timer.cancel(); //Dừng bộ đếm khi thời gian hết
-                    timeUp();
+    public synchronized void start() {
+        stop();
+        long expected = generation;
+        pending = SCHEDULER.schedule(() -> {
+            boolean shouldRun;
+            synchronized (this) {
+                shouldRun = (expected == generation);
+                if (shouldRun) {
+                    pending = null;
                 }
             }
-        }, 0, 1000); //Cập nhật mỗi giây
+            if (shouldRun && onTimeUpCallback != null) {
+                onTimeUpCallback.run();
+            }
+        }, countdownTime, TimeUnit.SECONDS);
     }
 
-    public void stop() {
-        if (timer != null) {
-            timer.cancel();
+    public synchronized void stop() {
+        generation++;
+        if (pending != null) {
+            pending.cancel(false);
+            pending = null;
         }
     }
 
-    public void reset() {
-        stop();
-        remainingTime = countdownTime;
+    public synchronized void reset() {
         start();
-    }
-
-    private void timeUp() {
-        if (onTimeUpCallback != null) {
-            onTimeUpCallback.run();
-        }
     }
 }
