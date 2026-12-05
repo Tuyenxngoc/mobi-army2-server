@@ -48,6 +48,10 @@ public class LeaderboardService {
         }, calendar.getTime(), 86_400_000L);
     }
 
+    public void shutdown() {
+        timer.cancel();
+    }
+
     private void addBonusGiftsForPlayers() {
         int i = 0;
         for (UserLeaderboardDTO userLeaderboardDTO : leaderboardEntries.getFirst()) {

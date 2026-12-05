@@ -3,9 +3,12 @@ package com.teamobi.mobiarmy2.server;
 import com.teamobi.mobiarmy2.config.ServerConfig;
 import com.teamobi.mobiarmy2.constant.UserState;
 import com.teamobi.mobiarmy2.entity.User;
+import com.teamobi.mobiarmy2.fight.CountdownTimer;
+import com.teamobi.mobiarmy2.fight.FightLoopExecutor;
 import com.teamobi.mobiarmy2.network.NettyServerInitializer;
 import com.teamobi.mobiarmy2.network.Session;
 import com.teamobi.mobiarmy2.service.GameDataService;
+import com.teamobi.mobiarmy2.service.GiftBoxService;
 import com.teamobi.mobiarmy2.service.LeaderboardService;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
@@ -122,17 +125,30 @@ public class ServerManager {
             serverChannel.close().syncUninterruptibly();
         }
 
-        // 2. Kích hoạt cleanup (đẩy POISON_PILL để lưu DB) trước khi đóng channel
+        // 2. Dừng các scheduler nền không tham gia vào luồng logout
+        CountdownTimer.shutdownScheduler();
+        GiftBoxService.shutdownScheduler();
+        if (exchangeLimitManager != null) {
+            exchangeLimitManager.shutdown();
+        }
+        if (leaderboardService != null) {
+            leaderboardService.shutdown();
+        }
+
+        // 3. Kích hoạt cleanup (đẩy POISON_PILL để lưu DB) trước khi đóng channel
         List<Session> activeSessions = new ArrayList<>(sessions.values());
         for (Session session : activeSessions) {
             session.cleanup();
             session.closeChannel();
         }
 
-        // 3. Đợi toàn bộ virtual thread của Session chạy xong handleUserLogoutCleanup()
+        // 4. Đợi toàn bộ virtual thread của Session chạy xong handleUserLogoutCleanup()
         Session.shutdownExecutor();
 
-        // 4. Đợi Netty EventLoopGroups tắt hẳn
+        // 5. Dừng shared FightLoopExecutor sau khi mọi session đã rời phòng
+        FightLoopExecutor.shutdown();
+
+        // 6. Đợi Netty EventLoopGroups tắt hẳn
         if (bossGroup != null) {
             bossGroup.shutdownGracefully().syncUninterruptibly();
         }
@@ -140,7 +156,7 @@ public class ServerManager {
             workerGroup.shutdownGracefully().syncUninterruptibly();
         }
 
-        // 5. Đóng DB pool sau khi mọi session đã lưu dữ liệu xong
+        // 7. Đóng DB pool sau khi mọi session và fight loop đã kết thúc
         if (hikariCPManager != null) {
             hikariCPManager.closeDataSource();
         }

@@ -21,10 +21,18 @@ public class ExchangeLimitManager {
 
     private final AtomicInteger[] goldCounters = initCounters(MAX_GOLD_PER_VIP.length);
     private final AtomicInteger[] silverCounters = initCounters(MAX_SILVER_PER_VIP.length);
-    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "exchange-limit-scheduler");
+        t.setDaemon(true);
+        return t;
+    });
 
     public void init() {
         scheduleNextReset();
+    }
+
+    public void shutdown() {
+        scheduler.shutdownNow();
     }
 
     private AtomicInteger[] initCounters(int size) {

@@ -59,7 +59,7 @@ public class BeanRegistry {
         context.registerBean(ConnectionBlockerService.class, new ConnectionBlockerService());
 
         context.registerBean(ExchangeLimitManager.class, new ExchangeLimitManager());
-        context.registerBean(RoomManager.class, new RoomManager());
+        context.registerBean(RoomManager.class, new RoomManager(context.getBean(ServerConfig.class)));
         context.registerBean(ServerManager.class, new ServerManager(
                 context.getBean(ServerConfig.class),
                 context.getBean(GameDataService.class),
