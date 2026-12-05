@@ -13,6 +13,8 @@ public class FightMapManager {
     @Getter
     private final List<MapTile> mapTiles = new ArrayList<>();
     @Getter
+    private final List<MapHole> holes = new ArrayList<>();
+    @Getter
     private short width;
     @Getter
     private short height;
@@ -47,6 +49,7 @@ public class FightMapManager {
 
     public void loadMapId(byte mapId) {
         mapTiles.clear();
+        holes.clear();
         byte[] mapData = MapManager.getMapData(mapId);
 
         if (mapData == null) {
@@ -101,8 +104,10 @@ public class FightMapManager {
     }
 
     public void collision(short X, short Y, Bullet bull) {
-        for (MapTile mapTile : mapTiles) {
-            mapTile.collision(X, Y, bull);
+        for (int i = 0; i < mapTiles.size(); i++) {
+            if (mapTiles.get(i).collision(X, Y, bull)) {
+                holes.add(new MapHole((short) i, X, Y, bull.getBullId()));
+            }
         }
     }
 

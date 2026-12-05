@@ -1,5 +1,6 @@
 package com.teamobi.mobiarmy2.fight;
 
+import java.util.List;
 import java.util.function.Predicate;
 
 public interface IFightManager extends IFightBase {
@@ -15,6 +16,9 @@ public interface IFightManager extends IFightBase {
     void skipTurn(int userId);
 
     void updatePlayerCoordinates(int userId, short x, short y);
+
+    default void checkClientHoles(int userId, List<MapHole> clientHoles) {
+    }
 
     void useItem(int userId, byte itemIndex);
 

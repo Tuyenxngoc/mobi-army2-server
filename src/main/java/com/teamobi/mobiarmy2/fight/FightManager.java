@@ -27,8 +27,10 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.*;
 import java.util.function.Predicate;
@@ -83,6 +85,9 @@ public class FightManager implements IFightManager {
     private byte windY;
     private long startTime;
     private int nextBossId = -10;
+
+    // userId → số hố server đã ghi nhận ở lần ack gần nhất cho client đó
+    private final Map<Integer, Integer> holeAckIndex = new HashMap<>();
 
     private int teamBlueSkippedTurns = 0;
     private int teamRedSkippedTurns = 0;
@@ -253,6 +258,10 @@ public class FightManager implements IFightManager {
                 }
                 sendFightInfo(player, (player.isTeamBlue() ? teamPointsBlue : teamPointsRed));
             }
+
+            // Client chỉ xóa MM.vHoleInfo khi nhận ack (-92 action 1), kể cả khi sang trận mới
+            holeAckIndex.clear();
+            sendHoleAck(null);
 
             // Tạo boss nếu là chế độ đấu trùm
             if (bossRoom) {
@@ -457,6 +466,7 @@ public class FightManager implements IFightManager {
         phase = FightPhase.NOT_STARTED;
         currentMatch = null;
         pendingBosses.clear();
+        holeAckIndex.clear();
         turnTimer.cancel();
         bulletManager.resetBullets();
     }
@@ -2016,6 +2026,67 @@ public class FightManager implements IFightManager {
         int hitRadius = radius + pl.width / 2;
 
         return distanceSq <= hitRadius * hitRadius;
+    }
+
+    /**
+     * Compares the map holes reported by a client against the server's holes dug since that client's last ack.
+     * Resyncs mismatched tiles ({@code action = 0}) when discrepancies are found, then sends an ack
+     * ({@code action = 1}) so the client clears its accumulated {@code MM.vHoleInfo} list.
+     */
+    @Override
+    public void checkClientHoles(int userId, List<MapHole> clientHoles) {
+        fightLoop.submit(wrap(() -> {
+            if (!phase.isInMatch()) {
+                return;
+            }
+            int index = getPlayerIndexByUserId(userId);
+            if (index == -1 || players[index] == null || players[index].getUser() == null) {
+                return;
+            }
+
+            User user = players[index].getUser();
+            List<MapHole> serverHoles = fightMapManager.getHoles();
+            List<MapTile> mapTiles = fightMapManager.getMapTiles();
+            int from = Math.min(holeAckIndex.getOrDefault(userId, 0), serverHoles.size());
+            List<MapHole> expected = serverHoles.subList(from, serverHoles.size());
+
+            MapHoleVerifier.VerificationResult result = MapHoleVerifier.verify(expected, clientHoles, mapTiles.size());
+            if (result.isMatched()) {
+                log.debug("Holes match user={} serverHoles={} clientHoles={}", userId, expected.size(), clientHoles.size());
+            } else {
+                log.warn("Hole mismatch user={} unknownClient={} missingServer={} resyncTiles={}",
+                        userId, result.unknownClientHoles(), result.missingServerHoles(), result.tilesToResync());
+                try {
+                    for (Message resyncMs : MapHoleVerifier.buildResyncMessages(result.tilesToResync(), mapTiles)) {
+                        messageSender.sendTo(user, resyncMs);
+                    }
+                } catch (IOException e) {
+                    log.error("Failed to build map resync packet for user {}", userId, e);
+                }
+            }
+
+            // Luôn gửi ack sau cùng (kể cả sau resync) vì client chỉ xóa MM.vHoleInfo khi nhận action = 1
+            holeAckIndex.put(userId, serverHoles.size());
+            sendHoleAck(user);
+        }));
+    }
+
+    /**
+     * Sends {@link Cmd#CHECK_MAKE_HOLE} with {@code action = 1} so clients clear {@code MM.vHoleInfo}.
+     *
+     * @param user target client, or {@code null} to broadcast to the whole room
+     */
+    private void sendHoleAck(User user) {
+        try {
+            Message ms = MapHoleVerifier.buildAckMessage();
+            if (user == null) {
+                fightWait.sendToTeam(ms);
+            } else {
+                messageSender.sendTo(user, ms);
+            }
+        } catch (IOException e) {
+            log.error("Failed to send CHECK_MAKE_HOLE ack", e);
+        }
     }
 
     private Runnable wrap(Runnable task) {

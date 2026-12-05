@@ -9,8 +9,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class BulletFactory {
-    private static final boolean MAGENTA_NEW_BULLET = true;
-
     /**
      * Bullet id fired by a playable character without items or special skills.
      *
@@ -449,15 +447,8 @@ public class BulletFactory {
                     if (isUsingItem || characterId != 9) {
                         return bullets;
                     }
-                    if (MAGENTA_NEW_BULLET) {
-                        bullets.add(new MagentaBulletNew(bulletManager, (byte) 49,
-                                pl.isUsePow() ? 1000 : (numShoot == 2 ? 308 : 400), pl, x, y, vx, vy, force));
-                    } else {
-                        vx = (1600 * Utils.cos(angle) >> 10);
-                        vy = -(1600 * Utils.sin(angle) >> 10);
-                        bullets.add(new MagentaBulletOld(bulletManager,
-                                pl.isUsePow() ? 1000 : (numShoot == 2 ? 308 : 400), pl, x, y, vx, vy, force));
-                    }
+                    bullets.add(new MagentaBulletNew(bulletManager, (byte) 49,
+                            pl.isUsePow() ? 1000 : (numShoot == 2 ? 308 : 400), pl, x, y, vx, vy, force));
                 }
 
                 // Item tu sat

@@ -108,6 +108,8 @@ public class MessageRouter {
                     // Server tự quyết thời điểm chuyển lượt (ShotTiming); bỏ qua để không log "not supported"
                 }
 
+                case Cmd.CHECK_MAKE_HOLE -> fightManagerMessageHandler.handleCheckMakeHole(ms);
+
                 case Cmd.USE_ITEM -> fightManagerMessageHandler.handleUseItem(ms);
 
                 case Cmd.JOIN_ANY_BOARD -> roomMessageHandler.handleJoinAnyBoard(ms);

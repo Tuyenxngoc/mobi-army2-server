@@ -40,14 +40,20 @@ public class MapTile {
         return image.getPixelData()[y * image.getWidth() + x];
     }
 
-    public void collision(int bx, int by, Bullet bullet) {
+    /**
+     * Digs the bullet's hole into this tile.
+     *
+     * @return true if at least one pixel of the tile was modified
+     */
+    public boolean collision(int bx, int by, Bullet bullet) {
         ImageData bulletHoleImage = EffectManager.getHoleImageByBulletId(bullet.getBullId());
         int w = bulletHoleImage.getWidth();
         int h = bulletHoleImage.getHeight();
         int[] argbS = bulletHoleImage.getPixelData();
         if (!this.collision || !Utils.intersectRegions(bx - w / 2, by - h / 2, w, h, this.x, this.y, image.getWidth(), image.getHeight())) {
-            return;
+            return false;
         }
+        boolean changed = false;
         bx -= x + w / 2;
         by -= y + h / 2;
         for (int i = 0; i < h; i++) {
@@ -55,11 +61,14 @@ public class MapTile {
                 if (Utils.inRegion(bx + j, by + i, 0, 0, image.getWidth(), image.getHeight())) {
                     if (argbS[i * w + j] == 0xffff0000 && Utils.isNotAlpha(getARGB(bx + j, by + i))) {
                         image.getPixelData()[(by + i) * image.getWidth() + bx + j] = 0xff000000;
+                        changed = true;
                     } else if (argbS[i * w + j] == 0xff000000) {
                         image.getPixelData()[(by + i) * image.getWidth() + bx + j] = 0;
+                        changed = true;
                     }
                 }
             }
         }
+        return changed;
     }
 }
