@@ -13,6 +13,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Slf4j
 public class SessionHandler extends SimpleChannelInboundHandler<Message> {
@@ -30,6 +31,7 @@ public class SessionHandler extends SimpleChannelInboundHandler<Message> {
     );
     private static final int TIMEOUT_DURATION = 180_000;
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final AtomicLong SESSION_ID_GENERATOR = new AtomicLong(1);
 
     @Getter
     private final byte[] encryptionKey;
@@ -61,7 +63,7 @@ public class SessionHandler extends SimpleChannelInboundHandler<Message> {
 
     @Override
     public void channelActive(ChannelHandlerContext ctx) {
-        long sessionId = System.nanoTime();
+        long sessionId = SESSION_ID_GENERATOR.getAndIncrement();
         this.session = new Session(sessionId, ctx.channel());
 
         serverManager.addSession(session);

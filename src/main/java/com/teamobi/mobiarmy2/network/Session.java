@@ -13,6 +13,7 @@ import com.teamobi.mobiarmy2.server.ServerManager;
 import com.teamobi.mobiarmy2.service.ClanService;
 import com.teamobi.mobiarmy2.service.LeaderboardService;
 import com.teamobi.mobiarmy2.service.LoginRateLimiterService;
+import com.teamobi.mobiarmy2.service.UserPersistenceService;
 import io.netty.channel.Channel;
 import lombok.Getter;
 import lombok.Setter;
@@ -78,7 +79,8 @@ public class Session {
                 ctx.getBean(UserCharacterDAO.class),
                 ctx.getBean(ServerConfig.class),
                 ctx.getBean(ServerManager.class),
-                ctx.getBean(HikariCPManager.class));
+                ctx.getBean(HikariCPManager.class),
+                ctx.getBean(UserPersistenceService.class));
         this.messageRouter = new MessageRouter(authMessageHandler);
 
         VIRTUAL_EXECUTOR.submit(this::processLoop);
@@ -170,9 +172,11 @@ public class Session {
         ClanService clanService = context.getBean(ClanService.class);
 
         ServerManager serverManager = context.getBean(ServerManager.class);
+        HikariCPManager hikariCPManager = context.getBean(HikariCPManager.class);
+        UserPersistenceService userPersistenceService = context.getBean(UserPersistenceService.class);
         ClanMessageHandler clanMessageHandler = new ClanMessageHandler(this, clanService);
         FriendMessageHandler friendMessageHandler = new FriendMessageHandler(this, userDAO, serverManager);
-        ShopMessageHandler shopMessageHandler = new ShopMessageHandler(this, userCharacterDAO);
+        ShopMessageHandler shopMessageHandler = new ShopMessageHandler(this, userCharacterDAO, hikariCPManager, userPersistenceService);
         ResourceMessageHandler resourceMessageHandler = new ResourceMessageHandler(this,
                 context.getBean(ServerConfig.class));
         MissionMessageHandler missionMessageHandler = new MissionMessageHandler(this);
@@ -184,7 +188,7 @@ public class Session {
                 context.getBean(ServerConfig.class), context.getBean(ExchangeLimitManager.class));
         LeaderboardMessageHandler leaderboardMessageHandler = new LeaderboardMessageHandler(this, leaderboardService);
         SpinMessageHandler spinMessageHandler = new SpinMessageHandler(this);
-        PaymentMessageHandler paymentMessageHandler = new PaymentMessageHandler(this, giftCodeDAO, userGiftCodeDAO);
+        PaymentMessageHandler paymentMessageHandler = new PaymentMessageHandler(this, giftCodeDAO, userGiftCodeDAO, hikariCPManager, userPersistenceService);
         CharacterMessageHandler characterMessageHandler = new CharacterMessageHandler(this);
 
         messageRouter.setClanMessageHandler(clanMessageHandler);

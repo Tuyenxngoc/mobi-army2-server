@@ -10,6 +10,7 @@ import com.teamobi.mobiarmy2.network.Session;
 import com.teamobi.mobiarmy2.service.GameDataService;
 import com.teamobi.mobiarmy2.service.GiftBoxService;
 import com.teamobi.mobiarmy2.service.LeaderboardService;
+import com.teamobi.mobiarmy2.service.UserAutoSaveService;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelOption;
@@ -44,6 +45,8 @@ public class ServerManager {
     private final ExchangeLimitManager exchangeLimitManager;
     private final ServerConfig serverConfig;
     private final HikariCPManager hikariCPManager;
+    @Setter
+    private UserAutoSaveService userAutoSaveService;
 
     public ServerManager(ServerConfig serverConfig,
                          GameDataService gameDataService,
@@ -76,6 +79,9 @@ public class ServerManager {
 
         if (serverConfig.isTet()) {
             exchangeLimitManager.init();
+        }
+        if (userAutoSaveService != null) {
+            userAutoSaveService.start(serverConfig.getAutoSaveIntervalSeconds());
         }
     }
 
@@ -128,6 +134,9 @@ public class ServerManager {
         // 2. Dừng các scheduler nền không tham gia vào luồng logout
         CountdownTimer.shutdownScheduler();
         GiftBoxService.shutdownScheduler();
+        if (userAutoSaveService != null) {
+            userAutoSaveService.shutdown();
+        }
         if (exchangeLimitManager != null) {
             exchangeLimitManager.shutdown();
         }
@@ -173,6 +182,27 @@ public class ServerManager {
         sessions.put(session.getSessionId(), session);
     }
 
+    /**
+     * Atomically claims online ownership of {@code userId} for {@code sessionId}.
+     *
+     * @return {@code null} if claimed successfully, or the existing owner's {@code sessionId}
+     *         if another session is currently logged in or flushing logout data to DB.
+     */
+    public Long tryClaimUser(int userId, long sessionId) {
+        return userToSession.putIfAbsent(userId, sessionId);
+    }
+
+    /**
+     * Releases online ownership of {@code userId} only if currently held by {@code sessionId}.
+     */
+    public boolean releaseUser(int userId, long sessionId) {
+        return userToSession.remove(userId, sessionId);
+    }
+
+    public Session getSessionById(long sessionId) {
+        return sessions.get(sessionId);
+    }
+
     public void registerUser(User user) {
         if (user != null && user.getSession() != null) {
             userToSession.put(user.getUserId(), user.getSession().getSessionId());
@@ -184,10 +214,7 @@ public class ServerManager {
     }
 
     public void removeSession(Long sessionId) {
-        Session removed = sessions.remove(sessionId);
-        if (removed != null && removed.getUser() != null) {
-            userToSession.remove(removed.getUser().getUserId());
-        }
+        sessions.remove(sessionId);
     }
 
     public Collection<Session> getSessions() {

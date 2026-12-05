@@ -54,7 +54,14 @@ public class BeanRegistry {
                 context.getBean(FabricateItemDAO.class)
         ));
         context.registerBean(LeaderboardService.class, new LeaderboardService(context.getBean(RankingDAO.class)));
-        context.registerBean(ClanService.class, new ClanService(context.getBean(ClanDAO.class)));
+        context.registerBean(UserPersistenceService.class, new UserPersistenceService(
+                context.getBean(HikariCPManager.class),
+                context.getBean(UserDAO.class),
+                context.getBean(UserCharacterDAO.class)));
+        context.registerBean(ClanService.class, new ClanService(
+                context.getBean(ClanDAO.class),
+                context.getBean(HikariCPManager.class),
+                context.getBean(UserPersistenceService.class)));
         context.registerBean(LoginRateLimiterService.class, new LoginRateLimiterService());
         context.registerBean(ConnectionBlockerService.class, new ConnectionBlockerService());
 
@@ -67,6 +74,10 @@ public class BeanRegistry {
                 context.getBean(RoomManager.class),
                 context.getBean(ExchangeLimitManager.class),
                 context.getBean(HikariCPManager.class)));
+        context.registerBean(UserAutoSaveService.class, new UserAutoSaveService(
+                context.getBean(ServerManager.class),
+                context.getBean(UserPersistenceService.class)));
+        context.getBean(ServerManager.class).setUserAutoSaveService(context.getBean(UserAutoSaveService.class));
         context.registerBean(MessageSender.class, new MessageSender(context.getBean(ServerManager.class)));
         context.registerBean(MaintenanceService.class, new MaintenanceService(
                 context.getBean(ServerManager.class),

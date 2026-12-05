@@ -43,6 +43,7 @@ public class ServerConfig {
     private int arenaRoomCount;
     private int freedomRoomCount;
     private int clanRoomCount;
+    private int autoSaveIntervalSeconds;
 
     public ServerConfig() {
         configMap = new Properties();
@@ -93,6 +94,7 @@ public class ServerConfig {
             arenaRoomCount = Math.max(1, Integer.parseInt(configMap.getProperty("room.arena.count", "1")));
             freedomRoomCount = Math.max(1, Integer.parseInt(configMap.getProperty("room.freedom.count", "1")));
             clanRoomCount = Math.max(1, Integer.parseInt(configMap.getProperty("room.clan.count", "1")));
+            autoSaveIntervalSeconds = Math.max(0, Integer.parseInt(configMap.getProperty("autosave.interval_seconds", "300")));
         } catch (Exception e) {
             e.printStackTrace();
             System.exit(1);

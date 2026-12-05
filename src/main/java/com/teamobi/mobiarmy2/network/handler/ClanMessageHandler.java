@@ -51,23 +51,21 @@ public class ClanMessageHandler extends BaseMessageHandler {
                 return;
             }
 
-            //Update xu user
-            us().updateXu(-quantity);
-
-            //Update xu clan
-            clanService.contributeToClan(us().getClanId(), us().getUserId(), quantity, true);
-            messageSender.sendServerMessage(us(), GameString.CONTRIBUTION_SUCCESS);
+            if (clanService.contributeToClan(us(), quantity, true)) {
+                messageSender.sendServerMessage(us(), GameString.CONTRIBUTION_SUCCESS);
+            } else {
+                messageSender.sendServerMessage(us(), GameString.SERVER_ERROR);
+            }
         } else {
             if (quantity > us().getLuong()) {
                 return;
             }
 
-            //Update lg user
-            us().updateLuong(-quantity);
-
-            //Update lg clan
-            clanService.contributeToClan(us().getClanId(), us().getUserId(), quantity, false);
-            messageSender.sendServerMessage(us(), GameString.CONTRIBUTION_SUCCESS);
+            if (clanService.contributeToClan(us(), quantity, false)) {
+                messageSender.sendServerMessage(us(), GameString.CONTRIBUTION_SUCCESS);
+            } else {
+                messageSender.sendServerMessage(us(), GameString.SERVER_ERROR);
+            }
         }
     }
 

@@ -5,8 +5,10 @@ import com.teamobi.mobiarmy2.dao.ClanDAO;
 import com.teamobi.mobiarmy2.dto.*;
 import com.teamobi.mobiarmy2.dto.json.ClanItemJson;
 import com.teamobi.mobiarmy2.entity.ClanItemShop;
+import com.teamobi.mobiarmy2.entity.User;
 import com.teamobi.mobiarmy2.server.ClanItemManager;
 import com.teamobi.mobiarmy2.server.ClanXpManager;
+import com.teamobi.mobiarmy2.server.HikariCPManager;
 import com.teamobi.mobiarmy2.util.Utils;
 
 import java.time.LocalDateTime;
@@ -20,9 +22,13 @@ public class ClanService {
 
     private static final ConcurrentHashMap<Short, ReentrantLock> clanLocks = new ConcurrentHashMap<>();
     private final ClanDAO clanDAO;
+    private final HikariCPManager hikariCPManager;
+    private final UserPersistenceService userPersistenceService;
 
-    public ClanService(ClanDAO clanDAO) {
+    public ClanService(ClanDAO clanDAO, HikariCPManager hikariCPManager, UserPersistenceService userPersistenceService) {
         this.clanDAO = clanDAO;
+        this.hikariCPManager = hikariCPManager;
+        this.userPersistenceService = userPersistenceService;
     }
 
     private ReentrantLock getClanLock(short clanId) {
@@ -131,17 +137,40 @@ public class ClanService {
         }
     }
 
-    public void contributeToClan(short clanId, int userId, int quantity, boolean isXu) {
+    public boolean contributeToClan(User user, int quantity, boolean isXu) {
+        short clanId = user.getClanId();
         ReentrantLock lock = getClanLock(clanId);
         lock.lock();
         try {
             if (isXu) {
-                clanDAO.updateXu(clanId, quantity);
-                clanDAO.gopClanContribute("Góp " + Utils.getStringNumber(quantity) + " xu", userId, quantity, 0);
+                user.updateXu(-quantity);
             } else {
-                clanDAO.updateLuong(clanId, quantity);
-                clanDAO.gopClanContribute("Góp " + Utils.getStringNumber(quantity) + " lượng", userId, 0, quantity);
+                user.updateLuong(-quantity);
             }
+            long versionAfterDeduct = user.getMutationVersion();
+
+            boolean success = hikariCPManager.transaction(connection -> {
+                userPersistenceService.saveUser(connection, user);
+                if (isXu) {
+                    clanDAO.updateXu(connection, clanId, quantity);
+                    clanDAO.gopClanContribute(connection, "Góp " + Utils.getStringNumber(quantity) + " xu", user.getUserId(), quantity, 0);
+                } else {
+                    clanDAO.updateLuong(connection, clanId, quantity);
+                    clanDAO.gopClanContribute(connection, "Góp " + Utils.getStringNumber(quantity) + " lượng", user.getUserId(), 0, quantity);
+                }
+            });
+
+            if (success) {
+                user.markSaved(versionAfterDeduct);
+            } else {
+                // Rollback in-memory deduction if DB transaction failed
+                if (isXu) {
+                    user.updateXu(quantity);
+                } else {
+                    user.updateLuong(quantity);
+                }
+            }
+            return success;
         } finally {
             lock.unlock();
         }

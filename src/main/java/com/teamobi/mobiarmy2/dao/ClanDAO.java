@@ -139,10 +139,30 @@ public class ClanDAO {
         hikariCPManager.update(sql, xu, clanId);
     }
 
+    public void updateXu(Connection connection, short clanId, int xu) throws SQLException {
+        // language=SQL
+        String sql = "UPDATE clans SET xu = xu + ? WHERE clan_id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, xu);
+            statement.setShort(2, clanId);
+            statement.executeUpdate();
+        }
+    }
+
     public void updateLuong(short clanId, int luong) {
         // language=SQL
         String sql = "UPDATE clans SET luong = luong + ? WHERE clan_id = ?";
         hikariCPManager.update(sql, luong, clanId);
+    }
+
+    public void updateLuong(Connection connection, short clanId, int luong) throws SQLException {
+        // language=SQL
+        String sql = "UPDATE clans SET luong = luong + ? WHERE clan_id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, luong);
+            statement.setShort(2, clanId);
+            statement.executeUpdate();
+        }
     }
 
     public void gopClanContribute(String txtContribute, int userId, int xu, int luong) {
@@ -155,6 +175,25 @@ public class ClanDAO {
                 "`luong` = `luong` + ? " +
                 "WHERE `user_id` = ?";
         hikariCPManager.update(sql, LocalDateTime.now(), txtContribute, xu, luong, userId);
+    }
+
+    public void gopClanContribute(Connection connection, String txtContribute, int userId, int xu, int luong) throws SQLException {
+        // language=SQL
+        String sql = "UPDATE `clan_members` SET " +
+                "`contribute_count` = `contribute_count` + 1, " +
+                "`contribute_time` = ?, " +
+                "`contribute_text` = ?, " +
+                "`xu` = `xu` + ?, " +
+                "`luong` = `luong` + ? " +
+                "WHERE `user_id` = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, LocalDateTime.now());
+            statement.setString(2, txtContribute);
+            statement.setInt(3, xu);
+            statement.setInt(4, luong);
+            statement.setInt(5, userId);
+            statement.executeUpdate();
+        }
     }
 
     public ClanInfoDTO getClanInfo(short clanId) {
