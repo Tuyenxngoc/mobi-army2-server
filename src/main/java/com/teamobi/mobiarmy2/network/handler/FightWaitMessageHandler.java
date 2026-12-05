@@ -8,6 +8,7 @@ import com.teamobi.mobiarmy2.entity.User;
 import com.teamobi.mobiarmy2.fight.bot.BotCommandHandler;
 import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.Session;
+import com.teamobi.mobiarmy2.server.ServerManager;
 import com.teamobi.mobiarmy2.util.Utils;
 
 import java.io.DataInputStream;
@@ -17,10 +18,12 @@ import java.util.Optional;
 
 public class FightWaitMessageHandler extends BaseMessageHandler {
     private final UserDAO userDAO;
+    private final ServerManager serverManager;
 
-    public FightWaitMessageHandler(Session session, UserDAO userDAO) {
+    public FightWaitMessageHandler(Session session, UserDAO userDAO, ServerManager serverManager) {
         super(session);
         this.userDAO = userDAO;
+        this.serverManager = serverManager;
     }
 
     private static String getFormattedRankDisplay(int rank) {
@@ -77,6 +80,10 @@ public class FightWaitMessageHandler extends BaseMessageHandler {
 
     public void handleStartGame() {
         if (us().getState() != UserState.WAIT_FIGHT) {
+            return;
+        }
+        if (serverManager.isMaintenanceMode()) {
+            messageSender.sendServerMessage(us(), GameString.MAINTENANCE_CANNOT_START_GAME);
             return;
         }
         fw().startGame(us().getUserId());

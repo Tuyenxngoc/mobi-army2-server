@@ -28,8 +28,8 @@ public class ServerManager {
     private final ConcurrentHashMap<Integer, Long> userToSession = new ConcurrentHashMap<>();
     @Setter
     @Getter
-    private boolean isMaintenanceMode = false;
-    private boolean isRunning = false;
+    private volatile boolean isMaintenanceMode = false;
+    private volatile boolean isRunning = false;
 
     private Channel serverChannel;
     private EventLoopGroup bossGroup;
@@ -40,17 +40,28 @@ public class ServerManager {
     private final RoomManager roomManager;
     private final ExchangeLimitManager exchangeLimitManager;
     private final ServerConfig serverConfig;
+    private final HikariCPManager hikariCPManager;
 
     public ServerManager(ServerConfig serverConfig,
                          GameDataService gameDataService,
                          LeaderboardService leaderboardService,
                          RoomManager roomManager,
                          ExchangeLimitManager exchangeLimitManager) {
+        this(serverConfig, gameDataService, leaderboardService, roomManager, exchangeLimitManager, null);
+    }
+
+    public ServerManager(ServerConfig serverConfig,
+                         GameDataService gameDataService,
+                         LeaderboardService leaderboardService,
+                         RoomManager roomManager,
+                         ExchangeLimitManager exchangeLimitManager,
+                         HikariCPManager hikariCPManager) {
         this.serverConfig = serverConfig;
         this.gameDataService = gameDataService;
         this.leaderboardService = leaderboardService;
         this.roomManager = roomManager;
         this.exchangeLimitManager = exchangeLimitManager;
+        this.hikariCPManager = hikariCPManager;
     }
 
     public void init() {
@@ -96,34 +107,42 @@ public class ServerManager {
         }
     }
 
-    public void stop() {
+    public synchronized void stop() {
         if (!isRunning) {
             log.warn("Server is not running.");
             return;
         }
         isRunning = false;
+        isMaintenanceMode = true;
 
         log.info("Stopping server...");
 
-        // Đóng tất cả session
-        for (Session session : sessions.values()) {
-            session.closeChannel();
-        }
-
-        //Tắt executor dùng Virtual Thread
-        Session.shutdownExecutor();
-
-        // Đóng channel chính
+        // 1. Ngừng nhận kết nối TCP mới ngay lập tức
         if (serverChannel != null && serverChannel.isOpen()) {
             serverChannel.close().syncUninterruptibly();
         }
 
-        // Đóng EventLoopGroups
+        // 2. Kích hoạt cleanup (đẩy POISON_PILL để lưu DB) trước khi đóng channel
+        List<Session> activeSessions = new ArrayList<>(sessions.values());
+        for (Session session : activeSessions) {
+            session.cleanup();
+            session.closeChannel();
+        }
+
+        // 3. Đợi toàn bộ virtual thread của Session chạy xong handleUserLogoutCleanup()
+        Session.shutdownExecutor();
+
+        // 4. Đợi Netty EventLoopGroups tắt hẳn
         if (bossGroup != null) {
-            bossGroup.shutdownGracefully();
+            bossGroup.shutdownGracefully().syncUninterruptibly();
         }
         if (workerGroup != null) {
-            workerGroup.shutdownGracefully();
+            workerGroup.shutdownGracefully().syncUninterruptibly();
+        }
+
+        // 5. Đóng DB pool sau khi mọi session đã lưu dữ liệu xong
+        if (hikariCPManager != null) {
+            hikariCPManager.closeDataSource();
         }
 
         log.info("Server stopped successfully.");

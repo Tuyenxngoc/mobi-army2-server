@@ -169,17 +169,17 @@ public class Session {
         UserGiftCodeDAO userGiftCodeDAO = context.getBean(UserGiftCodeDAO.class);
         ClanService clanService = context.getBean(ClanService.class);
 
+        ServerManager serverManager = context.getBean(ServerManager.class);
         ClanMessageHandler clanMessageHandler = new ClanMessageHandler(this, clanService);
-        FriendMessageHandler friendMessageHandler = new FriendMessageHandler(this, userDAO,
-                context.getBean(ServerManager.class));
+        FriendMessageHandler friendMessageHandler = new FriendMessageHandler(this, userDAO, serverManager);
         ShopMessageHandler shopMessageHandler = new ShopMessageHandler(this, userCharacterDAO);
         ResourceMessageHandler resourceMessageHandler = new ResourceMessageHandler(this,
                 context.getBean(ServerConfig.class));
         MissionMessageHandler missionMessageHandler = new MissionMessageHandler(this);
         FormulaMessageHandler formulaMessageHandler = new FormulaMessageHandler(this);
         RoomMessageHandler roomMessageHandler = new RoomMessageHandler(this, context.getBean(RoomManager.class));
-        FightWaitMessageHandler fightWaitMessageHandler = new FightWaitMessageHandler(this, userDAO);
-        FightManagerMessageHandler fightManagerMessageHandler = new FightManagerMessageHandler(this);
+        FightWaitMessageHandler fightWaitMessageHandler = new FightWaitMessageHandler(this, userDAO, serverManager);
+        FightManagerMessageHandler fightManagerMessageHandler = new FightManagerMessageHandler(this, serverManager);
         InventoryMessageHandler inventoryMessageHandler = new InventoryMessageHandler(this,
                 context.getBean(ServerConfig.class), context.getBean(ExchangeLimitManager.class));
         LeaderboardMessageHandler leaderboardMessageHandler = new LeaderboardMessageHandler(this, leaderboardService);

@@ -1,19 +1,23 @@
 package com.teamobi.mobiarmy2.app;
 
 import com.teamobi.mobiarmy2.server.ServerManager;
-import com.teamobi.mobiarmy2.ui.ServerUI;
+import com.teamobi.mobiarmy2.service.MaintenanceService;
 
 public class MobiArmy2 {
     public static void main(String[] args) {
         BeanRegistry.registerBeans();
-        ServerManager serverManager = ApplicationContext.getInstance().getBean(ServerManager.class);
-        Runtime.getRuntime().addShutdownHook(new Thread(serverManager::stop, "ServerShutdownHook"));
+        ApplicationContext context = ApplicationContext.getInstance();
+        ServerManager serverManager = context.getBean(ServerManager.class);
+        MaintenanceService maintenanceService = context.getBean(MaintenanceService.class);
 
-        new Thread(() -> {
-            serverManager.init();
-            serverManager.start();
-        }, "Main").start();
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            maintenanceService.shutdown();
+            serverManager.stop();
+        }, "ServerShutdownHook"));
 
-        new Thread(() -> ServerUI.launchUI(args), "ServerUI").start();
+        new ConsoleCommandRunner(serverManager, maintenanceService).start();
+
+        serverManager.init();
+        serverManager.start();
     }
 }

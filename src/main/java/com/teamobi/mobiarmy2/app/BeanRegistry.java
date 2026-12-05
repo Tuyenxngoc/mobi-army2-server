@@ -65,7 +65,11 @@ public class BeanRegistry {
                 context.getBean(GameDataService.class),
                 context.getBean(LeaderboardService.class),
                 context.getBean(RoomManager.class),
-                context.getBean(ExchangeLimitManager.class)));
+                context.getBean(ExchangeLimitManager.class),
+                context.getBean(HikariCPManager.class)));
         context.registerBean(MessageSender.class, new MessageSender(context.getBean(ServerManager.class)));
+        context.registerBean(MaintenanceService.class, new MaintenanceService(
+                context.getBean(ServerManager.class),
+                context.getBean(MessageSender.class)));
     }
 }

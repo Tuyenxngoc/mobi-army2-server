@@ -1,12 +1,14 @@
 package com.teamobi.mobiarmy2.network.handler;
 
 import com.teamobi.mobiarmy2.constant.Cmd;
+import com.teamobi.mobiarmy2.constant.GameString;
 import com.teamobi.mobiarmy2.constant.UserState;
 import com.teamobi.mobiarmy2.fight.TrainingManager;
 import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.Session;
 import com.teamobi.mobiarmy2.server.FightItemManager;
 import com.teamobi.mobiarmy2.server.RoomManager;
+import com.teamobi.mobiarmy2.server.ServerManager;
 import com.teamobi.mobiarmy2.util.Utils;
 import lombok.extern.slf4j.Slf4j;
 
@@ -16,8 +18,11 @@ import java.io.IOException;
 
 @Slf4j
 public class FightManagerMessageHandler extends BaseMessageHandler {
-    public FightManagerMessageHandler(Session session) {
+    private final ServerManager serverManager;
+
+    public FightManagerMessageHandler(Session session, ServerManager serverManager) {
         super(session);
+        this.serverManager = serverManager;
     }
 
     public void movePlayer(Message ms) throws IOException {
@@ -112,6 +117,10 @@ public class FightManagerMessageHandler extends BaseMessageHandler {
 
         if (type == 0) {//Start game
             if (us().isNotWaiting()) {
+                return;
+            }
+            if (serverManager.isMaintenanceMode()) {
+                messageSender.sendServerMessage(us(), GameString.MAINTENANCE_CANNOT_START_GAME);
                 return;
             }
 

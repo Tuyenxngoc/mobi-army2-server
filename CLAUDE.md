@@ -28,7 +28,7 @@ All code lives under `com.teamobi.mobiarmy2`:
 
 | Package | Contents |
 |---|---|
-| `app` | Bootstrap: `MobiArmy2`, `BeanRegistry`, `ApplicationContext` |
+| `app` | Bootstrap & CLI: `MobiArmy2`, `BeanRegistry`, `ApplicationContext`, `ConsoleCommandRunner` |
 | `constant` | `Cmd` (~80 command IDs), `UserState`, `AccountStatus`, `GameString` |
 | `dao` | 19 DAO classes (MySQL via HikariCP, no ORM) |
 | `dto` | Data transfer objects between layers |
@@ -36,8 +36,7 @@ All code lives under `com.teamobi.mobiarmy2`:
 | `fight` | Combat engine: `FightManager`, `TrainingManager`, `Player`, `Boss` subclasses, `Bullet` subclasses |
 | `network` | Netty layer: `Session`, `Message`, `MessageRouter`, codecs, 16 handler classes |
 | `server` | Stateful singletons: `ServerManager`, `RoomManager`, `CharacterManager`, `EquipmentManager`, … |
-| `service` | `GameDataService`, `LeaderboardService`, `ClanService`, `LoginRateLimiterService` |
-| `ui` | JavaFX admin panel (not part of game runtime) |
+| `service` | `GameDataService`, `LeaderboardService`, `ClanService`, `LoginRateLimiterService`, `MaintenanceService` |
 | `util` | Utilities: `RandomUtil`, `Utils`, `MapTileExporter` |
 
 ### Startup & Dependency Wiring
