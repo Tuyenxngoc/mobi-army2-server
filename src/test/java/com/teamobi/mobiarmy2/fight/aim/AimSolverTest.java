@@ -353,6 +353,31 @@ class AimSolverTest {
         assertTrue(sim.hit(), "Boss shot with isXuyenMap=true must clear the wall instead of hitting terrain");
     }
 
+    @Test
+    void testApacheSolvesQuicklyAndRespectsTimeBudgetWhenBlocked() {
+        BulletProfile apache = BulletProfile.forBulletId(17, false);
+
+        // 1. Mục tiêu mở ở tầm trung: tìm nghiệm nhanh (< 150ms) và bắn trúng
+        AimRequest openReq = baseRequest(200, 420, 620, 408, 11, 11, -12, 4, NO_TERRAIN, false);
+        long t0 = System.nanoTime();
+        ShotSolution hit = AimSolver.solveExact(openReq, apache);
+        long openMs = (System.nanoTime() - t0) / 1_000_000L;
+        assertNotNull(hit, "Apache must find a solution for reachable target");
+        assertSolutionHits(openReq, apache, hit);
+        assertTrue(openMs < 250, "Apache reachable solve took too long: " + openMs + "ms");
+
+        // 2. Worst-case: mục tiêu bị bịt kín mọi phía + có gió ngang -> phải dừng đúng time budget, không treo nhiều giây
+        TerrainCollider sealedBox = (px, py) ->
+                px >= 560 && px <= 680 && py >= 350 && py <= 460
+                        && !(px >= 590 && px <= 650 && py >= 380 && py <= 430);
+        AimRequest blockedReq = baseRequest(200, 420, 620, 405, 11, 11, 20, 0, sealedBox, false);
+        long t1 = System.nanoTime();
+        ShotSolution noHit = AimSolver.solveExact(blockedReq, apache);
+        long blockedMs = (System.nanoTime() - t1) / 1_000_000L;
+        assertNull(noHit, "Sealed target must return null");
+        assertTrue(blockedMs < 400, "Apache worst-case must respect time budget, took " + blockedMs + "ms");
+    }
+
     private static ShotSolution assertCharacterHitsWithRealBulletFactory(
             int characterId, int bullId,
             int shooterX, int shooterY,

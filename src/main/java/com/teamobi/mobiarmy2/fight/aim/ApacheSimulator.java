@@ -17,6 +17,8 @@ public final class ApacheSimulator implements TwoStageSimulator {
     private static final int CHILD_GRAVITY = 100;
     /** Ưu tiên kiểm tra viên giữa (offset 0°) trước, rồi mới tới ±15°. */
     private static final int[] CHILD_ANGLE_OFFSETS = {0, -15, 15};
+    /** Nếu viên giữa (0°) trượt xa mục tiêu hơn 180px thì bỏ qua 2 viên ±15° để giảm chi phí tìm kiếm. */
+    private static final int SIDE_RAY_PRUNE_DIST_SQ = 180 * 180;
 
     private ApacheSimulator() {
     }
@@ -207,8 +209,8 @@ public final class ApacheSimulator implements TwoStageSimulator {
         int firstHitX = lastX;
         int firstHitY = lastY;
 
-        for (int offset : CHILD_ANGLE_OFFSETS) {
-            int childArg = centerArg + offset;
+        for (int i = 0; i < CHILD_ANGLE_OFFSETS.length; i++) {
+            int childArg = centerArg + CHILD_ANGLE_OFFSETS[i];
             SimResult child = simulateChild(lastX, lastY, childArg, force, request, parentFrame);
             if (child.hit()) {
                 hitCount++;
@@ -220,6 +222,10 @@ public final class ApacheSimulator implements TwoStageSimulator {
             }
             if (child.minDistSq() < bestMinDistSq) {
                 bestMinDistSq = child.minDistSq();
+            }
+            // Viên giữa (i == 0) trượt quá xa -> 2 viên ±15° gần như không thể trúng, cắt tỉa luôn
+            if (i == 0 && !child.hit() && child.minDistSq() > SIDE_RAY_PRUNE_DIST_SQ) {
+                break;
             }
         }
 

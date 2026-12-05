@@ -20,6 +20,10 @@ import com.teamobi.mobiarmy2.util.Utils;
 public final class AimSolver {
 
     private static final int[] PRIORITY_ANGLES = {45, 60, 35, 70, 25, 78, 15, 83};
+    /** Giới hạn thời gian tối đa khi chưa tìm được nghiệm nào (tránh block fightLoop ở worst-case). */
+    static final long MAX_SEARCH_NANOS = 150_000_000L;
+    /** Giới hạn thời gian tinh chỉnh thêm tia sau khi đã có ít nhất 1 nghiệm trúng. */
+    static final long REFINE_BUDGET_NANOS = 45_000_000L;
 
     private AimSolver() {
     }
@@ -37,9 +41,13 @@ public final class AimSolver {
         boolean targetRight = request.targetX() >= request.shooterX();
 
         ShotSolution best = null;
+        long startNanos = System.nanoTime();
 
         // Pha 1: Hybrid - ước lượng lực bằng công thức parabol tại các góc ưu tiên rồi tinh chỉnh cục bộ
         for (int baseDeg : PRIORITY_ANGLES) {
+            if (isTimedOut(startNanos, best != null)) {
+                return best;
+            }
             int candidateAngle = targetRight ? baseDeg : (180 - baseDeg);
             int estForce = estimateForce(request, profile, candidateAngle);
             int fCenter = clamp(estForce, minForce, maxForce);
@@ -49,7 +57,7 @@ public final class AimSolver {
                     candidateAngle, 3,
                     fCenter, 4,
                     minForce, maxForce,
-                    targetHits
+                    targetHits, startNanos, best != null
             );
             best = pickBetter(best, localHit);
             if (best != null && best.hitCount() >= targetHits) {
@@ -57,14 +65,18 @@ public final class AimSolver {
             }
         }
 
+        if (isTimedOut(startNanos, best != null)) {
+            return best;
+        }
+
         // Pha 2: Quét nửa mặt phẳng trên theo hướng mục tiêu
         ShotSolution upperHit = sweepAngles(
                 request, profile, simulator,
                 buildAngleSweep(targetRight, true),
-                targetHits, best
+                targetHits, best, startNanos
         );
         best = pickBetter(best, upperHit);
-        if (best != null) {
+        if (best != null || isTimedOut(startNanos, false)) {
             return best;
         }
 
@@ -72,9 +84,9 @@ public final class AimSolver {
         ShotSolution lowerHit = sweepAngles(
                 request, profile, simulator,
                 buildAngleSweep(targetRight, false),
-                targetHits, null
+                targetHits, null, startNanos
         );
-        if (lowerHit != null) {
+        if (lowerHit != null || isTimedOut(startNanos, false)) {
             return lowerHit;
         }
 
@@ -83,7 +95,7 @@ public final class AimSolver {
             return sweepAngles(
                     request, profile, simulator,
                     buildAngleSweep(!targetRight, true),
-                    targetHits, null
+                    targetHits, null, startNanos
             );
         }
 
@@ -134,7 +146,7 @@ public final class AimSolver {
             int centerAngle, int angleRadius,
             int centerForce, int forceRadius,
             int minForce, int maxForce,
-            int targetHits) {
+            int targetHits, long startNanos, boolean alreadyHasSolution) {
 
         ShotSolution best = null;
 
@@ -144,6 +156,9 @@ public final class AimSolver {
                     : new int[]{fixAngle(centerAngle + da), fixAngle(centerAngle - da)};
 
             for (int ang : anglesToTry) {
+                if (isTimedOut(startNanos, alreadyHasSolution || best != null)) {
+                    return best;
+                }
                 for (int df = 0; df <= forceRadius; df++) {
                     if (df == 0) {
                         int f = clamp(centerForce, minForce, maxForce);
@@ -175,7 +190,7 @@ public final class AimSolver {
 
     private static ShotSolution sweepAngles(
             AimRequest request, BulletProfile profile, TrajectorySimulator simulator,
-            int[] angles, int targetHits, ShotSolution initialBest) {
+            int[] angles, int targetHits, ShotSolution initialBest, long startNanos) {
 
         int minForce = request.minForce();
         int maxForce = request.maxForce();
@@ -185,14 +200,23 @@ public final class AimSolver {
             // Nếu đã có nghiệm từ Pha 1, bước nhảy góc 2° để tối ưu thêm tia mà vẫn giữ tốc độ realtime
             int angleStep = (best != null) ? 2 : 1;
             for (int i = 0; i < angles.length; i += angleStep) {
+                if (isTimedOut(startNanos, best != null)) {
+                    return best;
+                }
                 int ang = angles[i];
                 for (int f = minForce; f <= maxForce; f += 2) {
+                    if (isTimedOut(startNanos, best != null)) {
+                        return best;
+                    }
                     best = pickBetter(best, twoStage.findSolution(request, profile, ang, f));
                     if (best != null && best.hitCount() >= targetHits) {
                         return best;
                     }
                 }
                 for (int f = minForce + 1; f <= maxForce; f += 2) {
+                    if (isTimedOut(startNanos, best != null)) {
+                        return best;
+                    }
                     best = pickBetter(best, twoStage.findSolution(request, profile, ang, f));
                     if (best != null && best.hitCount() >= targetHits) {
                         return best;
@@ -203,6 +227,9 @@ public final class AimSolver {
         }
 
         for (int ang : angles) {
+            if (isTimedOut(startNanos, best != null)) {
+                return best;
+            }
             int bestForce = minForce;
             int bestDistSq = Integer.MAX_VALUE;
             boolean[] tested = new boolean[maxForce + 1];
@@ -306,6 +333,11 @@ public final class AimSolver {
         }
         // Cùng số tia trúng: ưu tiên phát bắn bay nhanh hơn
         return candidate.framesToHit() < current.framesToHit() ? candidate : current;
+    }
+
+    private static boolean isTimedOut(long startNanos, boolean hasSolution) {
+        long elapsed = System.nanoTime() - startNanos;
+        return elapsed >= (hasSolution ? REFINE_BUDGET_NANOS : MAX_SEARCH_NANOS);
     }
 
     private static int fixAngle(int angle) {
