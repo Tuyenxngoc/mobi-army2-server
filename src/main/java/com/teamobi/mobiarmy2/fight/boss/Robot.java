@@ -32,10 +32,12 @@ public class Robot extends Boss {
             randomPlayer = closestPlayer;
         }
 
+        short targetY = (short) (randomPlayer.getY() - randomPlayer.getHeight() / 2);
+
         switch (RandomUtil.nextInt(9)) {
             case 0 -> {
                 short[] forceArgXY = fightManager.getForceArgXY(
-                        characterId, true, x, y, randomPlayer.getX(), randomPlayer.getY(),
+                        characterId, true, x, y, randomPlayer.getX(), targetY,
                         (short) (randomPlayer.getWidth() / 2), (short) (randomPlayer.getHeight() / 2), 50, 5, 80, 100
                 );
                 if (forceArgXY == null) {
@@ -46,7 +48,7 @@ public class Robot extends Boss {
             }
             case 1 -> {
                 short[] forceArgXY = fightManager.getForceArgXY(
-                        characterId, true, x, y, randomPlayer.getX(), randomPlayer.getY(),
+                        characterId, true, x, y, randomPlayer.getX(), targetY,
                         (short) (randomPlayer.getWidth() / 2), (short) (randomPlayer.getHeight() / 2), 50, 5, 80, 60
                 );
                 if (forceArgXY == null) {
@@ -57,7 +59,7 @@ public class Robot extends Boss {
             }
             case 2 -> {
                 short[] forceArgXY = fightManager.getForceArgXY(
-                        characterId, true, x, y, randomPlayer.getX(), randomPlayer.getY(),
+                        characterId, true, x, y, randomPlayer.getX(), targetY,
                         (short) (randomPlayer.getWidth() / 2), (short) (randomPlayer.getHeight() / 2), 50, 5, 50, 80
                 );
                 if (forceArgXY == null) {
@@ -69,7 +71,7 @@ public class Robot extends Boss {
             case 3 -> {
                 usedItemId = 6;
                 short[] forceArgXY = fightManager.getForceArgXY(
-                        characterId, true, x, y, randomPlayer.getX(), randomPlayer.getY(),
+                        characterId, true, x, y, randomPlayer.getX(), targetY,
                         (short) (randomPlayer.getWidth() / 2), (short) (randomPlayer.getHeight() / 2), 50, 5, 70, 90
                 );
                 if (forceArgXY == null) {
@@ -81,7 +83,7 @@ public class Robot extends Boss {
             case 4 -> {
                 usedItemId = 7;
                 short[] forceArgXY = fightManager.getForceArgXY(
-                        characterId, true, x, y, randomPlayer.getX(), randomPlayer.getY(),
+                        characterId, true, x, y, randomPlayer.getX(), targetY,
                         (short) (randomPlayer.getWidth() / 2), (short) (randomPlayer.getHeight() / 2), 50, 5, 70, 80
                 );
                 if (forceArgXY == null) {
@@ -91,8 +93,9 @@ public class Robot extends Boss {
                 fightManager.createShoot(this, (byte) 7, forceArgXY[0], (byte) forceArgXY[1], (byte) 0, (byte) 1);
             }
             default -> {
+                // Nhảy (JumpOrFly) không xuyên đất — phải vòng qua vật cản để đáp gần người chơi
                 short[] forceArgXY = fightManager.getForceArgXY(
-                        characterId, true, x, y, randomPlayer.getX(), randomPlayer.getY(),
+                        characterId, false, x, y, randomPlayer.getX(), targetY,
                         randomPlayer.getWidth(), randomPlayer.getHeight(), 50, 5, 0, 80
                 );
                 if (forceArgXY == null) {

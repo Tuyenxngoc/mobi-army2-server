@@ -2,7 +2,6 @@ package com.teamobi.mobiarmy2.fight.bot;
 
 import com.teamobi.mobiarmy2.entity.User;
 import com.teamobi.mobiarmy2.fight.FightWait;
-import com.teamobi.mobiarmy2.fight.aim.AimDifficulty;
 
 import java.io.IOException;
 
@@ -11,10 +10,9 @@ import java.io.IOException;
  *
  * <p>Cú pháp:
  * <ul>
- *   <li>{@code /bot} — thêm 1 Bot độ khó {@code MEDIUM}, nhân vật ngẫu nhiên</li>
- *   <li>{@code /bot easy|medium|hard|exact} — thêm 1 Bot với độ khó chỉ định</li>
- *   <li>{@code /bot 3} hoặc {@code /bot hard 3} — thêm nhiều Bot</li>
- *   <li>{@code /bot chicky} hoặc {@code /bot hard tazran} — chọn nhân vật cụ thể cho Bot</li>
+ *   <li>{@code /bot} — thêm 1 Bot, nhân vật ngẫu nhiên</li>
+ *   <li>{@code /bot 3} — thêm nhiều Bot</li>
+ *   <li>{@code /bot chicky} hoặc {@code /bot tazran 2} — chọn nhân vật cụ thể cho Bot</li>
  *   <li>{@code /bot clear} — đuổi toàn bộ Bot khỏi phòng</li>
  * </ul>
  */
@@ -55,17 +53,11 @@ public final class BotCommandHandler {
             return true;
         }
 
-        AimDifficulty difficulty = AimDifficulty.MEDIUM;
         int count = 1;
         int forcedChar = -1;
 
         for (int i = 1; i < parts.length; i++) {
             String token = parts[i];
-            AimDifficulty parsedDiff = parseDifficulty(token);
-            if (parsedDiff != null) {
-                difficulty = parsedDiff;
-                continue;
-            }
             int charId = BotFactory.parseCharacterId(token);
             if (charId >= 0) {
                 forcedChar = charId;
@@ -83,8 +75,8 @@ public final class BotCommandHandler {
                 break;
             }
             User bot = (forcedChar >= 0)
-                    ? BotFactory.createBot(targetLevel, difficulty, forcedChar)
-                    : BotFactory.createBot(targetLevel, difficulty);
+                    ? BotFactory.createBot(targetLevel, forcedChar)
+                    : BotFactory.createBot(targetLevel);
             try {
                 if (fw.addBot(bot)) {
                     added++;
@@ -97,20 +89,10 @@ public final class BotCommandHandler {
         }
 
         if (added > 0) {
-            fw.chatMessage(userId, "[BOT] Da them " + added + " Bot (" + difficulty.name() + ").");
+            fw.chatMessage(userId, "[BOT] Da them " + added + " Bot.");
         } else {
             fw.chatMessage(userId, "[BOT] Phong da day, khong the them Bot.");
         }
         return true;
-    }
-
-    private static AimDifficulty parseDifficulty(String token) {
-        return switch (token.toLowerCase()) {
-            case "easy", "de" -> AimDifficulty.EASY;
-            case "medium", "med", "thuong" -> AimDifficulty.MEDIUM;
-            case "hard", "kho" -> AimDifficulty.HARD;
-            case "exact", "pro", "chuan" -> AimDifficulty.EXACT;
-            default -> null;
-        };
     }
 }

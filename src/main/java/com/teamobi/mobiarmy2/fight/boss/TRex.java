@@ -30,14 +30,18 @@ public class TRex extends Boss {
             randomPlayer = closestPlayer;
         }
 
+        short targetY = (short) (randomPlayer.getY() - randomPlayer.getHeight() / 2);
+        short halfW = (short) Math.max(1, randomPlayer.getWidth() / 2);
+        short halfH = (short) Math.max(1, randomPlayer.getHeight() / 2);
+
         switch (RandomUtil.nextInt(3)) {
             case 0 -> // T. rex rocket
                     fightManager.createShoot(this, (byte) 37, (short) 110, (byte) 30, (byte) 0, (byte) 1);
 
             case 1 -> { // T. rex laser
                 short[] forceArgXY = fightManager.getForceArgXY(
-                        characterId, false, x, y, randomPlayer.getX(), randomPlayer.getY(),
-                        (short) 70, (short) 70, 110, 5, 10, 80);
+                        characterId, false, x, y, randomPlayer.getX(), targetY,
+                        halfW, halfH, 110, 5, 10, 80);
                 if (forceArgXY == null) {
                     fightManager.doNextTurn();
                     return;
@@ -47,8 +51,8 @@ public class TRex extends Boss {
 
             default -> { // T. rex white
                 short[] forceArgXY = fightManager.getForceArgXY(
-                        characterId, false, x, y, randomPlayer.getX(), randomPlayer.getY(),
-                        (short) 70, (short) 70, 110, 5, 10, 80);
+                        characterId, false, x, y, randomPlayer.getX(), targetY,
+                        halfW, halfH, 110, 5, 10, 80);
                 if (forceArgXY == null) {
                     fightManager.doNextTurn();
                     return;

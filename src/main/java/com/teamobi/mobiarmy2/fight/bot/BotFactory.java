@@ -3,7 +3,6 @@ package com.teamobi.mobiarmy2.fight.bot;
 import com.teamobi.mobiarmy2.constant.UserState;
 import com.teamobi.mobiarmy2.entity.EquipmentChest;
 import com.teamobi.mobiarmy2.entity.User;
-import com.teamobi.mobiarmy2.fight.aim.AimDifficulty;
 import com.teamobi.mobiarmy2.util.RandomUtil;
 
 import java.util.Collections;
@@ -32,25 +31,23 @@ public final class BotFactory {
     /**
      * Tạo một Bot với nhân vật ngẫu nhiên (0..9) và chỉ số cân bằng theo {@code targetLevel}.
      */
-    public static User createBot(int targetLevel, AimDifficulty difficulty) {
+    public static User createBot(int targetLevel) {
         int characterId = RandomUtil.nextInt(PLAYABLE_CHARACTER_COUNT);
-        return createBot(targetLevel, difficulty, characterId);
+        return createBot(targetLevel, characterId);
     }
 
     /**
      * Tạo một Bot với nhân vật chỉ định ({@code characterId} 0..9).
      */
-    public static User createBot(int targetLevel, AimDifficulty difficulty, int characterId) {
+    public static User createBot(int targetLevel, int characterId) {
         int clampedChar = Math.max(0, Math.min(PLAYABLE_CHARACTER_COUNT - 1, characterId));
         int clampedLevel = Math.max(1, Math.min(255, targetLevel));
-        AimDifficulty resolvedDiff = (difficulty != null) ? difficulty : AimDifficulty.MEDIUM;
 
         int botId = NEXT_BOT_ID.getAndDecrement();
         int suffix = Math.abs(botId % 100);
 
         User bot = new User(null, null);
         bot.setBot(true);
-        bot.setBotDifficulty(resolvedDiff);
         bot.setUserId(botId);
         bot.setUsername(BOT_NAMES[clampedChar] + suffix);
         bot.setState(UserState.WAITING);

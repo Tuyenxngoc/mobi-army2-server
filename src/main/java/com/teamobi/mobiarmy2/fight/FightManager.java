@@ -11,6 +11,7 @@ import com.teamobi.mobiarmy2.fight.aim.AimRequest;
 import com.teamobi.mobiarmy2.fight.aim.AimSolver;
 import com.teamobi.mobiarmy2.fight.aim.BulletProfile;
 import com.teamobi.mobiarmy2.fight.aim.ShotSolution;
+import com.teamobi.mobiarmy2.fight.aim.TerrainCollider;
 import com.teamobi.mobiarmy2.fight.boss.*;
 import com.teamobi.mobiarmy2.fight.bot.BotBrain;
 import com.teamobi.mobiarmy2.network.Message;
@@ -1117,16 +1118,33 @@ public class FightManager implements IFightManager {
                 ? BulletProfile.parabolic(msg, g100, 0, BulletProfile.DEFAULT_START_RADIUS, -20, -20)
                 : BulletProfile.parabolic(msg, g100);
 
-        AimRequest request = AimRequest.builder()
+        TerrainCollider mapCollider = (px, py) -> fightMapManager.isCollision((short) px, (short) py);
+
+        // Luôn ưu tiên tìm đường đạn vòng qua vật cản (đất/tường) trước
+        AimRequest clearShotRequest = AimRequest.builder()
                 .shooter(X, Y)
                 .target(toX, toY, Mx, My)
                 .wind(windX, windY)
-                .terrain(isXuyenMap ? null : (px, py) -> fightMapManager.isCollision((short) px, (short) py), isXuyenMap)
+                .terrain(mapCollider, false)
                 .mapSize(fightMapManager.getWidth(), fightMapManager.getHeight())
                 .forceRange(force, AimRequest.DEFAULT_MAX_FORCE)
                 .build();
 
-        ShotSolution solution = AimSolver.solveExact(request, profile);
+        ShotSolution solution = AimSolver.solveExact(clearShotRequest, profile);
+
+        // Chỉ fallback bỏ qua địa hình khi không tồn tại đường đạn nào vượt vật cản và boss được phép phá đất (isXuyenMap)
+        if (solution == null && isXuyenMap) {
+            AimRequest pierceRequest = AimRequest.builder()
+                    .shooter(X, Y)
+                    .target(toX, toY, Mx, My)
+                    .wind(windX, windY)
+                    .terrain(null, true)
+                    .mapSize(fightMapManager.getWidth(), fightMapManager.getHeight())
+                    .forceRange(force, AimRequest.DEFAULT_MAX_FORCE)
+                    .build();
+            solution = AimSolver.solveExact(pierceRequest, profile);
+        }
+
         if (solution == null) {
             return null;
         }

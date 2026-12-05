@@ -5,7 +5,6 @@ import com.teamobi.mobiarmy2.fight.BulletFactory;
 import com.teamobi.mobiarmy2.fight.FightMapManager;
 import com.teamobi.mobiarmy2.fight.IFightManager;
 import com.teamobi.mobiarmy2.fight.Player;
-import com.teamobi.mobiarmy2.fight.aim.AimDifficulty;
 import com.teamobi.mobiarmy2.fight.aim.AimRequest;
 import com.teamobi.mobiarmy2.fight.aim.AimSolver;
 import com.teamobi.mobiarmy2.fight.aim.BulletProfile;
@@ -53,9 +52,6 @@ public final class BotBrain {
 
         FightMapManager map = fightManager.getFightMapManager();
         BulletProfile profile = BulletProfile.forBulletId(bullId, false);
-        AimDifficulty difficulty = (bot.getUser() != null && bot.getUser().getBotDifficulty() != null)
-                ? bot.getUser().getBotDifficulty()
-                : AimDifficulty.MEDIUM;
 
         // Thử lần lượt từng mục tiêu ưu tiên (gần nhất / ít máu nhất) cho tới khi tìm được đường bắn
         for (Player target : enemies) {
@@ -72,11 +68,11 @@ public final class BotBrain {
                     .mapSize(map.getWidth(), map.getHeight())
                     .build();
 
-            ShotSolution sol = AimSolver.solveForBot(req, profile, difficulty);
+            ShotSolution sol = AimSolver.solveExact(req, profile);
             if (sol != null) {
-                log.debug("Bot [{}] shooting bullId={} angle={} force={} force2={} hits={} (diff={})",
+                log.debug("Bot [{}] shooting bullId={} angle={} force={} force2={} hits={}",
                         bot.getUser() != null ? bot.getUser().getUsername() : bot.getIndex(),
-                        bullId, sol.angle(), sol.force(), sol.force2(), sol.hitCount(), difficulty);
+                        bullId, sol.angle(), sol.force(), sol.force2(), sol.hitCount());
                 fightManager.createShoot(
                         bot,
                         (byte) bullId,

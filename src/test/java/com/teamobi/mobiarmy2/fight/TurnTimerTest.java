@@ -69,8 +69,8 @@ class TurnTimerTest {
     @Test
     void shotTimingBounds() {
         assertEquals(ShotTiming.MIN_MS, ShotTiming.estimateMs(0, 1));
-        assertEquals(100 * 33 + 1500, ShotTiming.estimateMs(100, 1));
-        assertEquals(100 * 2 * 33 + 1500, ShotTiming.estimateMs(100, 2));
+        assertEquals(100 * ShotTiming.FRAME_MS + ShotTiming.EXPLOSION_AND_FALL_MS, ShotTiming.estimateMs(100, 1));
+        assertEquals(100 * 2 * ShotTiming.FRAME_MS + ShotTiming.EXPLOSION_AND_FALL_MS, ShotTiming.estimateMs(100, 2));
         assertEquals(ShotTiming.MAX_MS, ShotTiming.estimateMs(5000, 2));
     }
 }

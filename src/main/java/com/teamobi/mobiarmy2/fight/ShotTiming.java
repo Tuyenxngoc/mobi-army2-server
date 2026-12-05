@@ -6,10 +6,10 @@ package com.teamobi.mobiarmy2.fight;
  */
 public final class ShotTiming {
     // Client vẽ 1 điểm quỹ đạo mỗi nhịp update(); đo thực tế trên desktop 60 fps ~33,5 ms/điểm.
-    // EXPLOSION_AND_FALL_MS để dư ~1,4 s sau khi client vẽ xong (đo 05/12/2026), che cho máy chậm hơn.
+    // EXPLOSION_AND_FALL_MS = 2000 ms để dư cho hiệu ứng nổ, rơi, đạn có pha phụ (Magenta/Granos) và máy chậm hơn.
     static final long FRAME_MS = 33;
-    static final long EXPLOSION_AND_FALL_MS = 1500;
-    static final long MIN_MS = 2000;
+    static final long EXPLOSION_AND_FALL_MS = 2000;
+    static final long MIN_MS = 2500;
     static final long MAX_MS = 30000;
 
     private ShotTiming() {

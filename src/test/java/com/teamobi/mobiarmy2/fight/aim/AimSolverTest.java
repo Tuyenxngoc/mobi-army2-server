@@ -138,24 +138,6 @@ class AimSolverTest {
     }
 
     @Test
-    void testBotDifficultyNoiseWithinBounds() {
-        BulletProfile gun0 = BulletProfile.forCharacter(0, false);
-        AimRequest req = baseRequest(200, 400, 550, 400, 12, 12, 5, 0, NO_TERRAIN, false);
-
-        ShotSolution exact = AimSolver.solveForBot(req, gun0, AimDifficulty.EXACT);
-        assertSolutionHits(req, gun0, exact);
-
-        for (AimDifficulty diff : new AimDifficulty[]{AimDifficulty.EASY, AimDifficulty.MEDIUM, AimDifficulty.HARD}) {
-            ShotSolution botSol = AimSolver.solveForBot(req, gun0, diff);
-            assertNotNull(botSol);
-            int dForce = Math.abs(botSol.force() - exact.force());
-            assertTrue(dForce <= diff.maxForceNoise, "Force noise should be bounded for " + diff);
-            assertTrue(botSol.force() >= req.minForce() && botSol.force() <= req.maxForce(),
-                    "Force should remain clamped");
-        }
-    }
-
-    @Test
     void testMatchesRealServerBulletFactoryWithWindAndWall() {
         short shooterX = 220;
         short shooterY = 420;
@@ -301,6 +283,74 @@ class AimSolverTest {
         ShotSolution sol = assertCharacterHitsWithRealBulletFactory(8, 17, 200, 420, 560, 410, -10, 5, true);
         assertTrue(sol.force2() >= TwoStageSimulator.MIN_FORCE2 && sol.force2() <= TwoStageSimulator.MAX_FORCE2,
                 "Apache solution must produce valid force2 in [1..30], got " + sol.force2());
+    }
+
+    @Test
+    void testSegmentTracerChecksTerrainBeforeTarget() {
+        // Pixel (300, 300) vừa là đất vừa nằm trong hitbox mục tiêu -> phải bị đất chặn giống BulletManager
+        TerrainCollider groundAtTarget = (px, py) -> px >= 295 && px <= 305 && py >= 295 && py <= 305;
+        AimRequest req = AimRequest.builder()
+                .shooter(100, 300)
+                .target(300, 300, 12, 12)
+                .terrain(groundAtTarget, false)
+                .mapSize(MAP_W, MAP_H)
+                .build();
+
+        SegmentTracer.TraceState state = new SegmentTracer.TraceState();
+        SegmentTracer.trace(295, 300, 305, 300, req, state);
+
+        assertEquals(-1, state.status, "Terrain must block before target hitbox to match BulletManager");
+    }
+
+    @Test
+    void testSolveExactClearsNearWall() {
+        // Vách tường ngay trước mặt bot (x=225..245, cao lên tới y=310); bot đứng ở (200, 420), mục tiêu ở (500, 420)
+        TerrainCollider nearWall = (px, py) -> px >= 225 && px <= 245 && py >= 310 && py <= 450;
+        AimRequest req = AimRequest.builder()
+                .shooter(200, 420)
+                .target(500, 408, 11, 11)
+                .terrain(nearWall, false)
+                .mapSize(MAP_W, MAP_H)
+                .build();
+        BulletProfile gunner = BulletProfile.forBulletId(0, false);
+
+        ShotSolution sol = AimSolver.solveExact(req, gunner);
+        assertNotNull(sol, "Must find an arc that clears the near wall");
+        SimResult sim = gunner.simulator().simulate(req, gunner, sol.angle(), sol.force(), sol.force2());
+        assertTrue(sim.hit(), "Exact solution must hit target without hitting near wall");
+        assertFalse(sim.blockedByTerrain());
+    }
+
+    @Test
+    void testBossGetForceArgXYArcsOverWallEvenWhenIsXuyenMapTrue() throws Exception {
+        com.teamobi.mobiarmy2.fight.FightManager fm = new com.teamobi.mobiarmy2.fight.FightManager(null, null, null);
+        FightMapManager map = fm.getFightMapManager();
+        java.lang.reflect.Field wField = FightMapManager.class.getDeclaredField("width");
+        wField.setAccessible(true);
+        wField.set(map, (short) MAP_W);
+        java.lang.reflect.Field hField = FightMapManager.class.getDeclaredField("height");
+        hField.setAccessible(true);
+        hField.set(map, (short) MAP_H);
+
+        // Tường cao giữa boss (200, 420) và người chơi (500, 408)
+        int[] wallPixels = new int[30 * 140];
+        java.util.Arrays.fill(wallPixels, 0xFF00FF00);
+        map.addNewTiles(new com.teamobi.mobiarmy2.fight.MapTile(
+                1, (short) 330, (short) 300, new com.teamobi.mobiarmy2.fight.ImageData(30, 140, wallPixels), true));
+
+        // Ngay cả khi isXuyenMap=true, boss vẫn phải chọn đường đạn vòng qua tường nếu tồn tại
+        short[] res = fm.getForceArgXY(14, true, (short) 200, (short) 420, (short) 500, (short) 408,
+                (short) 12, (short) 12, 50, 5, 80, 100);
+        assertNotNull(res, "Boss must find an unobstructed arc over the wall");
+
+        AimRequest verifyReq = AimRequest.builder()
+                .shooter(200, 420)
+                .target(500, 408, 12, 12)
+                .terrain((px, py) -> map.isCollision((short) px, (short) py), false)
+                .mapSize(MAP_W, MAP_H)
+                .build();
+        SimResult sim = ParabolicSimulator.INSTANCE.simulate(verifyReq, BulletProfile.parabolic(80, 100), res[0], res[1]);
+        assertTrue(sim.hit(), "Boss shot with isXuyenMap=true must clear the wall instead of hitting terrain");
     }
 
     private static ShotSolution assertCharacterHitsWithRealBulletFactory(

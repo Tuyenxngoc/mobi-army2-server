@@ -1,7 +1,6 @@
 package com.teamobi.mobiarmy2.fight;
 
 import com.teamobi.mobiarmy2.entity.User;
-import com.teamobi.mobiarmy2.fight.aim.AimDifficulty;
 import com.teamobi.mobiarmy2.fight.bot.BotFactory;
 import org.junit.jupiter.api.Test;
 
@@ -80,7 +79,7 @@ class FightPhaseTest {
 
         // Từ chối lệnh client gửi giả danh bot
         player.setDead(false);
-        User botUser = BotFactory.createBot(10, AimDifficulty.MEDIUM, 0);
+        User botUser = BotFactory.createBot(10, 0);
         player.setUser(botUser);
         assertNull(fm.acceptTurnCommand(botUser.getUserId(), FightPhase.PLAYER_ACTION), "Bot turn must reject client commands");
     }

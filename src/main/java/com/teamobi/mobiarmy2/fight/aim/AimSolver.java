@@ -1,6 +1,5 @@
 package com.teamobi.mobiarmy2.fight.aim;
 
-import com.teamobi.mobiarmy2.util.RandomUtil;
 import com.teamobi.mobiarmy2.util.Utils;
 
 /**
@@ -89,28 +88,6 @@ public final class AimSolver {
         }
 
         return null;
-    }
-
-    /**
-     * Tìm góc và lực cho Bot/Boss kèm sai số ngẫu nhiên theo độ khó.
-     */
-    public static ShotSolution solveForBot(AimRequest request, BulletProfile profile, AimDifficulty difficulty) {
-        ShotSolution exact = solveExact(request, profile);
-        if (exact == null || difficulty == null || difficulty == AimDifficulty.EXACT) {
-            return exact;
-        }
-        int angleOffset = difficulty.maxAngleNoise > 0
-                ? RandomUtil.nextInt(-difficulty.maxAngleNoise, difficulty.maxAngleNoise)
-                : 0;
-        int forceOffset = difficulty.maxForceNoise > 0
-                ? RandomUtil.nextInt(-difficulty.maxForceNoise, difficulty.maxForceNoise)
-                : 0;
-
-        int noisyAngle = fixAngle(exact.angle() + angleOffset);
-        int noisyForce = clamp(exact.force() + forceOffset, request.minForce(), request.maxForce());
-        return new ShotSolution(
-                noisyAngle, noisyForce, exact.force2(),
-                exact.framesToHit(), exact.hitX(), exact.hitY(), exact.hitCount());
     }
 
     /**

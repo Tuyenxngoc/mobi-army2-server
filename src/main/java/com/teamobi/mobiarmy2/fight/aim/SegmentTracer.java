@@ -55,6 +55,14 @@ final class SegmentTracer {
         int px = x1;
         int py = y1;
         for (int i = 0; i <= k1; i++) {
+            // Kiểm tra địa hình TRƯỚC mục tiêu để khớp đúng thứ tự của BulletManager.getCollisionPoint
+            if (!pierceTerrain && collider != null && collider.isBlocked(px, py)) {
+                state.status = -1;
+                state.hitX = px;
+                state.hitY = py;
+                return;
+            }
+
             int distX = px - targetX;
             int distY = py - targetY;
             int distSq = distX * distX + distY * distY;
@@ -67,13 +75,6 @@ final class SegmentTracer {
                 state.hitX = px;
                 state.hitY = py;
                 state.minDistSq = 0;
-                return;
-            }
-
-            if (!pierceTerrain && collider != null && collider.isBlocked(px, py)) {
-                state.status = -1;
-                state.hitX = px;
-                state.hitY = py;
                 return;
             }
 

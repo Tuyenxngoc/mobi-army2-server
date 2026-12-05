@@ -6,7 +6,6 @@ import com.teamobi.mobiarmy2.fight.Bullet;
 import com.teamobi.mobiarmy2.fight.FightMapManager;
 import com.teamobi.mobiarmy2.fight.IFightManager;
 import com.teamobi.mobiarmy2.fight.Player;
-import com.teamobi.mobiarmy2.fight.aim.AimDifficulty;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -24,9 +23,8 @@ class BotSystemTest {
 
     @Test
     void botFactoryInitializesSafeUserWithoutSessionOrDb() {
-        User bot = BotFactory.createBot(25, AimDifficulty.HARD, 6);
+        User bot = BotFactory.createBot(25, 6);
         assertTrue(bot.isBot());
-        assertEquals(AimDifficulty.HARD, bot.getBotDifficulty());
         assertEquals(6, bot.getActiveCharacterId());
         assertEquals(25, bot.getCurrentLevel());
         assertTrue(bot.getUserId() <= -10_000, "Bot userId must be <= -10000");
@@ -69,7 +67,7 @@ class BotSystemTest {
                 },
                 () -> skipped.set(true));
 
-        User botUser = BotFactory.createBot(10, AimDifficulty.EXACT, 6); // Chicky
+        User botUser = BotFactory.createBot(10, 6); // Chicky
         Player bot = new Player(fm, botUser, (byte) 0, true, (short) 200, (short) 420,
                 new byte[8], botUser.calculateCharacterAbilities((short) 0), new boolean[20]);
         Player ally = new Player(fm, (byte) 0, (short) 260, (short) 420, (short) 24, (short) 24, 1000, 0);
@@ -100,7 +98,7 @@ class BotSystemTest {
                 (p, bullId, angle, force, force2, numShoot) -> shotFired.set(true),
                 () -> {});
 
-        User botUser = BotFactory.createBot(10, AimDifficulty.EXACT, 0);
+        User botUser = BotFactory.createBot(10, 0);
         Player bot = new Player(fm, botUser, (byte) 0, true, (short) 200, (short) 420,
                 new byte[8], botUser.calculateCharacterAbilities((short) 0), new boolean[20]);
         Player humanAlly = new Player(fm, (byte) 0, (short) 300, (short) 420, (short) 24, (short) 24, 1000, 0);
@@ -132,7 +130,7 @@ class BotSystemTest {
                 (p, bullId, angle, force, force2, numShoot) -> {},
                 () -> skipped.set(true));
 
-        User botUser = BotFactory.createBot(10, AimDifficulty.MEDIUM, 0);
+        User botUser = BotFactory.createBot(10, 0);
         Player bot = new Player(fm, botUser, (byte) 0, true, (short) 200, (short) 420,
                 new byte[8], botUser.calculateCharacterAbilities((short) 0), new boolean[20]);
         players[0] = bot;

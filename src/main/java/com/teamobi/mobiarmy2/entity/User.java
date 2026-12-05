@@ -5,7 +5,6 @@ import com.teamobi.mobiarmy2.constant.GameConstants;
 import com.teamobi.mobiarmy2.constant.UserState;
 import com.teamobi.mobiarmy2.fight.FightWait;
 import com.teamobi.mobiarmy2.fight.TrainingManager;
-import com.teamobi.mobiarmy2.fight.aim.AimDifficulty;
 import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.MessageSender;
 import com.teamobi.mobiarmy2.network.Session;
@@ -64,7 +63,6 @@ public class User {
     private FightWait fightWait;
     private TrainingManager trainingManager;
     private boolean bot;
-    private AimDifficulty botDifficulty = AimDifficulty.MEDIUM;
     private volatile long mutationVersion = 0;
     private volatile long savedVersion = 0;
 
