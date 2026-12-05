@@ -9,6 +9,7 @@ import com.teamobi.mobiarmy2.fight.aim.AimRequest;
 import com.teamobi.mobiarmy2.fight.aim.AimSolver;
 import com.teamobi.mobiarmy2.fight.aim.BulletProfile;
 import com.teamobi.mobiarmy2.fight.aim.ShotSolution;
+import com.teamobi.mobiarmy2.fight.aim.TerrainCollider;
 import com.teamobi.mobiarmy2.server.CharacterManager;
 import lombok.extern.slf4j.Slf4j;
 
@@ -57,6 +58,7 @@ public final class BotBrain {
 
         // Thử lần lượt từng mục tiêu ưu tiên (gần nhất / ít máu nhất) cho tới khi tìm được đường bắn
         for (Player target : enemies) {
+            TerrainCollider collider = buildObstacleCollider(fightManager, map, bot, target);
             AimRequest req = AimRequest.builder()
                     .shooter(bot.getX(), bot.getY())
                     .target(
@@ -66,7 +68,7 @@ public final class BotBrain {
                             Math.max(1, target.getHeight() / 2 - 1)
                     )
                     .wind(fightManager.getWindX(), fightManager.getWindY())
-                    .terrain((px, py) -> map.isCollision((short) px, (short) py), false)
+                    .terrain(collider, false)
                     .mapSize(map.getWidth(), map.getHeight())
                     .minAngle(minAngle)
                     .build();
@@ -125,5 +127,42 @@ public final class BotBrain {
             return p.getHp() + dist;
         }));
         return candidates;
+    }
+
+    /**
+     * Builds a collider combining map terrain with every other collidable player (including corpses
+     * and allies) so the bot arcs over obstacles instead of hitting them.
+     */
+    static TerrainCollider buildObstacleCollider(
+            IFightManager fightManager, FightMapManager map, Player shooter, Player target) {
+        Player[] players = fightManager.getPlayers();
+        int total = Math.min(fightManager.getTotalPlayers(), players != null ? players.length : 0);
+        List<Player> blockers = new ArrayList<>();
+        for (int i = 0; i < total; i++) {
+            Player p = players[i];
+            if (p == null || p == shooter || p == target) {
+                continue;
+            }
+            if (p.shouldCollide() && p.getEyeSmokeCount() <= 0 && p.getWidth() > 0 && p.getHeight() > 0) {
+                blockers.add(p);
+            }
+        }
+        if (blockers.isEmpty()) {
+            return (px, py) -> map.isCollision((short) px, (short) py);
+        }
+        Player[] blockerArr = blockers.toArray(new Player[0]);
+        return (px, py) -> {
+            short sx = (short) px;
+            short sy = (short) py;
+            if (map.isCollision(sx, sy)) {
+                return true;
+            }
+            for (Player blocker : blockerArr) {
+                if (blocker.isCollision(sx, sy)) {
+                    return true;
+                }
+            }
+            return false;
+        };
     }
 }

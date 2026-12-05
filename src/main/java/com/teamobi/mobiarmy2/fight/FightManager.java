@@ -1118,14 +1118,14 @@ public class FightManager implements IFightManager {
                 ? BulletProfile.parabolic(msg, g100, 0, BulletProfile.DEFAULT_START_RADIUS, -20, -20)
                 : BulletProfile.parabolic(msg, g100);
 
-        TerrainCollider mapCollider = (px, py) -> fightMapManager.isCollision((short) px, (short) py);
+        TerrainCollider obstacleCollider = buildBossObstacleCollider(X, Y, toX, toY, Mx, My);
 
-        // Luôn ưu tiên tìm đường đạn vòng qua vật cản (đất/tường) trước
+        // Luôn ưu tiên tìm đường đạn vòng qua vật cản (đất/tường + xác chết/người chơi cản đường) trước
         AimRequest clearShotRequest = AimRequest.builder()
                 .shooter(X, Y)
                 .target(toX, toY, Mx, My)
                 .wind(windX, windY)
-                .terrain(mapCollider, false)
+                .terrain(obstacleCollider, false)
                 .mapSize(fightMapManager.getWidth(), fightMapManager.getHeight())
                 .forceRange(force, AimRequest.DEFAULT_MAX_FORCE)
                 .build();
@@ -1149,6 +1149,46 @@ public class FightManager implements IFightManager {
             return null;
         }
         return new short[]{(short) solution.angle(), (short) solution.force()};
+    }
+
+    /**
+     * Combines map terrain with collidable non-target players (including corpses and other bosses)
+     * so boss shots arc over obstacles in the line of fire.
+     */
+    private TerrainCollider buildBossObstacleCollider(short shooterX, short shooterY, short toX, short toY, short mx, short my) {
+        List<Player> blockers = new ArrayList<>();
+        int limit = Math.min(totalPlayers, players != null ? players.length : 0);
+        for (int i = 0; i < limit; i++) {
+            Player p = players[i];
+            if (p == null || !p.shouldCollide() || p.getEyeSmokeCount() > 0 || p.getWidth() <= 0 || p.getHeight() <= 0) {
+                continue;
+            }
+            if (p.getX() == shooterX && p.getY() == shooterY) {
+                continue;
+            }
+            int pCenterY = p.getY() - p.getHeight() / 2;
+            if (Math.abs(p.getX() - toX) <= mx && Math.abs(pCenterY - toY) <= my) {
+                continue;
+            }
+            blockers.add(p);
+        }
+        if (blockers.isEmpty()) {
+            return (px, py) -> fightMapManager.isCollision((short) px, (short) py);
+        }
+        Player[] blockerArr = blockers.toArray(new Player[0]);
+        return (px, py) -> {
+            short sx = (short) px;
+            short sy = (short) py;
+            if (fightMapManager.isCollision(sx, sy)) {
+                return true;
+            }
+            for (Player blocker : blockerArr) {
+                if (blocker.isCollision(sx, sy)) {
+                    return true;
+                }
+            }
+            return false;
+        };
     }
 
     public void nextTurn() {

@@ -151,6 +151,36 @@ class BotSystemTest {
         assertEquals(-1, BotFactory.parseCharacterId("unknown"));
     }
 
+    @Test
+    void botObstacleColliderBlocksCorpsesAndAlliesButNotShooterOrTarget() {
+        FightMapManager map = mapWithSize((short) 1200, (short) 600);
+        Player[] players = new Player[4];
+        IFightManager fm = createStubFightManager(map, players, (byte) 0, (byte) 0,
+                (p, bullId, angle, force, force2, numShoot) -> {}, () -> {});
+
+        User botUser = BotFactory.createBot(10, 0);
+        Player bot = new Player(fm, botUser, (byte) 0, true, (short) 200, (short) 420,
+                new byte[8], botUser.calculateCharacterAbilities((short) 0), new boolean[20]);
+        Player corpse = new Player(fm, (byte) 0, (short) 240, (short) 420, (short) 24, (short) 24, 1000, 0);
+        corpse.die(); // xác chết vẫn chặn đạn
+        Player ally = new Player(fm, (byte) 0, (short) 300, (short) 420, (short) 24, (short) 24, 1000, 0);
+        ally.setTeamBlue(true);
+        Player enemy = new Player(fm, (byte) 0, (short) 520, (short) 420, (short) 24, (short) 24, 1000, 0);
+        enemy.setTeamBlue(false);
+
+        players[0] = bot;
+        players[1] = corpse;
+        players[2] = ally;
+        players[3] = enemy;
+
+        var collider = BotBrain.buildObstacleCollider(fm, map, bot, enemy);
+
+        assertTrue(collider.isBlocked(240, 408), "Corpse must be treated as an obstacle");
+        assertTrue(collider.isBlocked(300, 408), "Ally in line of fire must be treated as an obstacle");
+        assertFalse(collider.isBlocked(200, 408), "Shooter must not block itself");
+        assertFalse(collider.isBlocked(520, 408), "Target must not be treated as a terrain blocker");
+    }
+
     private static FightMapManager mapWithSize(short width, short height) {
         return new FightMapManager() {
             @Override
