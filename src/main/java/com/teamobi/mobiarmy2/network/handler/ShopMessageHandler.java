@@ -12,23 +12,31 @@ import com.teamobi.mobiarmy2.entity.SpecialItemChest;
 import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.Session;
 import com.teamobi.mobiarmy2.server.*;
+import com.teamobi.mobiarmy2.service.UserPersistenceService;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class ShopMessageHandler extends BaseMessageHandler {
     public static final int MAX_MATERIAL_PURCHASE_LIMIT = 20;
 
     private final UserCharacterDAO userCharacterDAO;
+    private final HikariCPManager hikariCPManager;
+    private final UserPersistenceService userPersistenceService;
 
-    public ShopMessageHandler(Session session, UserCharacterDAO userCharacterDAO) {
+    public ShopMessageHandler(Session session,
+                              UserCharacterDAO userCharacterDAO,
+                              HikariCPManager hikariCPManager,
+                              UserPersistenceService userPersistenceService) {
         super(session);
         this.userCharacterDAO = userCharacterDAO;
+        this.hikariCPManager = hikariCPManager;
+        this.userPersistenceService = userPersistenceService;
     }
 
     public void handlePurchaseItem(Message ms) throws IOException {
@@ -80,7 +88,9 @@ public class ShopMessageHandler extends BaseMessageHandler {
             return;
         }
         Character character = CharacterManager.CHARACTERS.get(index);
-        if (unit == 0) {
+        boolean buyWithXu = (unit == 0);
+        int price;
+        if (buyWithXu) {
             if (character.getPriceXu() <= 0) {
                 return;
             }
@@ -88,7 +98,8 @@ public class ShopMessageHandler extends BaseMessageHandler {
                 messageSender.sendServerMessage(us(), GameString.INSUFFICIENT_FUNDS);
                 return;
             }
-            us().updateXu(-character.getPriceXu());
+            price = character.getPriceXu();
+            us().updateXu(-price);
         } else {
             if (character.getPriceLuong() <= 0) {
                 return;
@@ -97,28 +108,49 @@ public class ShopMessageHandler extends BaseMessageHandler {
                 messageSender.sendServerMessage(us(), GameString.INSUFFICIENT_FUNDS);
                 return;
             }
-            us().updateLuong(-character.getPriceLuong());
+            price = character.getPriceLuong();
+            us().updateLuong(-price);
         }
 
-        Optional<Integer> result = userCharacterDAO.create(us().getUserId(), index);
-        if (result.isPresent()) {
-            UserCharacterDTO userCharacterDTO = userCharacterDAO.findByUserIdAndCharacterId(us().getUserId(), index);
-            if (userCharacterDTO != null) {
-                us().getLevels()[index] = userCharacterDTO.getLevel();
-                us().getXps()[index] = userCharacterDTO.getXp();
-                us().getPoints()[index] = userCharacterDTO.getPoints();
-                us().getAddedPoints()[index] = userCharacterDTO.getAdditionalPoints();
-                us().getUserCharacterIds()[index] = userCharacterDTO.getUserCharacterId();
-                us().getOwnedCharacters()[index] = true;
-                us().getEquipData()[index] = userCharacterDTO.getData();
-
-                ms = new Message(Cmd.BUY_GUN);
-                DataOutputStream ds = ms.writer();
-                ds.writeByte(index - 3);
-                ds.flush();
-                sendMessage(ms);
+        final byte characterIndex = index;
+        long versionAfterDeduct = us().getMutationVersion();
+        AtomicReference<UserCharacterDTO> createdCharacter = new AtomicReference<>();
+        boolean success = hikariCPManager.transaction(connection -> {
+            userCharacterDAO.create(connection, us().getUserId(), characterIndex);
+            UserCharacterDTO dto = userCharacterDAO.findByUserIdAndCharacterId(connection, us().getUserId(), characterIndex);
+            if (dto == null) {
+                throw new java.sql.SQLException("Failed to load newly created character " + characterIndex);
             }
+            createdCharacter.set(dto);
+            userPersistenceService.saveUser(connection, us());
+        });
+
+        if (!success) {
+            // Rollback in-memory deduction if DB transaction failed
+            if (buyWithXu) {
+                us().updateXu(price);
+            } else {
+                us().updateLuong(price);
+            }
+            messageSender.sendServerMessage(us(), GameString.SERVER_ERROR);
+            return;
         }
+
+        us().markSaved(versionAfterDeduct);
+        UserCharacterDTO userCharacterDTO = createdCharacter.get();
+        us().getLevels()[index] = userCharacterDTO.getLevel();
+        us().getXps()[index] = userCharacterDTO.getXp();
+        us().getPoints()[index] = userCharacterDTO.getPoints();
+        us().getAddedPoints()[index] = userCharacterDTO.getAdditionalPoints();
+        us().getUserCharacterIds()[index] = userCharacterDTO.getUserCharacterId();
+        us().getOwnedCharacters()[index] = true;
+        us().getEquipData()[index] = userCharacterDTO.getData();
+
+        ms = new Message(Cmd.BUY_GUN);
+        DataOutputStream ds = ms.writer();
+        ds.writeByte(index - 3);
+        ds.flush();
+        sendMessage(ms);
     }
 
     public void handleSendShopEquipments() throws IOException {

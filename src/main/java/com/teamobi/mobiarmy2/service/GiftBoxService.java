@@ -9,6 +9,7 @@ import com.teamobi.mobiarmy2.network.MessageSender;
 import com.teamobi.mobiarmy2.server.FightItemManager;
 import com.teamobi.mobiarmy2.util.RandomUtil;
 import com.teamobi.mobiarmy2.util.Utils;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -16,14 +17,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.*;
 
+@Slf4j
 public class GiftBoxService {
     private static final int MAX_GIFTS = 12;          // Số quà tối đa
     private static final int MAX_OPENED_GIFTS = 6;    // Số quà có thể mở tối đa
     private static final int XU_COST_PER_GIFT = 1000; // Chi phí mở mỗi quà khi hết lượt
     private static final int DEFAULT_GIFT_TIME = 30; // Thời gian mặc định để mở quà (giây)
 
+    private static final Object SCHEDULER_LOCK = new Object();
+    private static volatile ScheduledExecutorService sharedScheduler;
+
     private final MessageSender messageSender;
-    private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor();
     private ScheduledFuture<?> giftTask;
 
     private final Map<Integer, GiftBoxState> userGiftStates = new ConcurrentHashMap<>();
@@ -31,7 +35,40 @@ public class GiftBoxService {
     private boolean running = false;
 
     public GiftBoxService() {
-        this.messageSender = ApplicationContext.getInstance().getBean(MessageSender.class);
+        this(ApplicationContext.getInstance().getBean(MessageSender.class));
+    }
+
+    GiftBoxService(MessageSender messageSender) {
+        this.messageSender = messageSender;
+    }
+
+    private static ScheduledExecutorService getScheduler() {
+        ScheduledExecutorService current = sharedScheduler;
+        if (current != null && !current.isShutdown()) {
+            return current;
+        }
+        synchronized (SCHEDULER_LOCK) {
+            if (sharedScheduler == null || sharedScheduler.isShutdown()) {
+                sharedScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+                    Thread t = new Thread(r, "gift-box-scheduler");
+                    t.setDaemon(true);
+                    return t;
+                });
+            }
+            return sharedScheduler;
+        }
+    }
+
+    public static void shutdownScheduler() {
+        ScheduledExecutorService toShutdown;
+        synchronized (SCHEDULER_LOCK) {
+            toShutdown = sharedScheduler;
+            sharedScheduler = null;
+        }
+        if (toShutdown != null && !toShutdown.isShutdown()) {
+            log.info("Shutting down GiftBoxService shared scheduler...");
+            toShutdown.shutdownNow();
+        }
     }
 
     static class GiftBoxState {
@@ -171,7 +208,7 @@ public class GiftBoxService {
         return new Reward(id, type, str);
     }
 
-    public void startGiftBoxOpening(List<User> winners, int freeGiftBoxCount) {
+    public synchronized void startGiftBoxOpening(List<User> winners, int freeGiftBoxCount) {
         if (running) {
             return;
         }
@@ -186,8 +223,15 @@ public class GiftBoxService {
             sendStartMessage(u, freeGiftBoxCount, giftOpenTime);
         }
 
-        // Bộ đếm chung
-        giftTask = executor.scheduleAtFixedRate(() -> {
+        // Bộ đếm chung trên shared daemon scheduler
+        giftTask = getScheduler().scheduleAtFixedRate(this::onTick, 0, 1, TimeUnit.SECONDS);
+    }
+
+    private synchronized void onTick() {
+        if (!running) {
+            return;
+        }
+        try {
             giftOpenTime--;
 
             // Lặp qua toàn bộ người chơi đang mở quà
@@ -210,15 +254,16 @@ public class GiftBoxService {
             if (giftOpenTime <= 0 || allPlayersDone()) {
                 stopGiftEvent();
             }
-
-        }, 0, 1, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            log.error("Error in GiftBoxService tick", e);
+        }
     }
 
     private boolean allPlayersDone() {
         return userGiftStates.values().stream().noneMatch(s -> s.openingGift);
     }
 
-    public boolean isOpeningGift(int userId) {
+    public synchronized boolean isOpeningGift(int userId) {
         GiftBoxState state = userGiftStates.get(userId);
         return state != null && state.openingGift;
     }
@@ -231,15 +276,16 @@ public class GiftBoxService {
         sendGiftResults(state);
     }
 
-    private void stopGiftEvent() {
+    private synchronized void stopGiftEvent() {
         if (giftTask != null) {
             giftTask.cancel(false);
+            giftTask = null;
         }
         running = false;
         userGiftStates.clear();
     }
 
-    public void openGiftBoxAfterFight(int userId, byte boxIndex) {
+    public synchronized void openGiftBoxAfterFight(int userId, byte boxIndex) {
         GiftBoxState state = userGiftStates.get(userId);
         if (state == null || !state.openingGift) {
             return;

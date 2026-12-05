@@ -20,6 +20,7 @@ import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.Session;
 import com.teamobi.mobiarmy2.server.*;
 import com.teamobi.mobiarmy2.service.LoginRateLimiterService;
+import com.teamobi.mobiarmy2.service.UserPersistenceService;
 import com.teamobi.mobiarmy2.util.RandomUtil;
 import com.teamobi.mobiarmy2.util.Utils;
 import lombok.extern.slf4j.Slf4j;
@@ -42,6 +43,7 @@ public class AuthMessageHandler extends BaseMessageHandler {
     private final ServerConfig serverConfig;
     private final ServerManager serverManager;
     private final HikariCPManager hikariCPManager;
+    private final UserPersistenceService userPersistenceService;
 
     public AuthMessageHandler(Session session,
                               LoginRateLimiterService loginRateLimiterService,
@@ -50,7 +52,8 @@ public class AuthMessageHandler extends BaseMessageHandler {
                               UserCharacterDAO userCharacterDAO,
                               ServerConfig serverConfig,
                               ServerManager serverManager,
-                              HikariCPManager hikariCPManager) {
+                              HikariCPManager hikariCPManager,
+                              UserPersistenceService userPersistenceService) {
         super(session);
         this.loginRateLimiterService = loginRateLimiterService;
         this.userDAO = userDAO;
@@ -59,6 +62,7 @@ public class AuthMessageHandler extends BaseMessageHandler {
         this.serverConfig = serverConfig;
         this.serverManager = serverManager;
         this.hikariCPManager = hikariCPManager;
+        this.userPersistenceService = userPersistenceService;
     }
 
     public void handleLogout() {
@@ -66,46 +70,31 @@ public class AuthMessageHandler extends BaseMessageHandler {
     }
 
     public void handleUserLogoutCleanup() {
-        if (us().getState() == UserState.FIGHTING || us().getState() == UserState.WAIT_FIGHT) {
-            us().getFightWait().leaveTeam(us().getUserId());
+        User user = us();
+        if (user == null) {
+            return;
         }
-
-        boolean success = hikariCPManager.transaction(connection -> {
-            // Cập nhật thông tin tài khoản
-            userDAO.update(connection, us());
-
-            // Cập nhật thông tin nhân vật
-            List<UserCharacterDTO> userCharacterDTOS = new ArrayList<>();
-            for (byte i = 0; i < us().getOwnedCharacters().length; i++) {
-                if (us().getOwnedCharacters()[i]) {
-                    UserCharacterDTO userCharacterDTO = getUserCharacterDTO(i);
-                    userCharacterDTOS.add(userCharacterDTO);
+        try {
+            if (user.getState() == UserState.FIGHTING || user.getState() == UserState.WAIT_FIGHT) {
+                if (user.getFightWait() != null) {
+                    user.getFightWait().leaveTeam(user.getUserId());
                 }
             }
-            userCharacterDAO.updateAll(connection, userCharacterDTOS);
-        });
 
-        if (success) {
-            us().setLogged(false);
-            // Lưu thời gian đăng xuất gần nhất
-            loginRateLimiterService.saveLogoutTime(us().getUsername());
+            boolean success = userPersistenceService.saveUser(user);
+            user.setLogged(false);
 
-            log.info("User data saved successfully on logout for user: {}", us().getUserId());
-        } else {
-            log.error("Failed to save user data on logout for user: {}", us().getUserId());
+            if (success) {
+                // Lưu thời gian đăng xuất gần nhất
+                loginRateLimiterService.saveLogoutTime(user.getUsername());
+                log.info("User data saved successfully on logout for user: {}", user.getUserId());
+            } else {
+                log.error("Failed to save user data on logout for user: {}", user.getUserId());
+            }
+        } finally {
+            // Chỉ giải phóng quyền sở hữu userId sau khi đã lưu DB xong
+            serverManager.releaseUser(user.getUserId(), session.getSessionId());
         }
-    }
-
-    private UserCharacterDTO getUserCharacterDTO(byte i) {
-        UserCharacterDTO userCharacterDTO = new UserCharacterDTO();
-        userCharacterDTO.setCharacterId(i);
-        userCharacterDTO.setUserId(us().getUserId());
-        userCharacterDTO.setLevel(us().getLevels()[i]);
-        userCharacterDTO.setXp(us().getXps()[i]);
-        userCharacterDTO.setPoints(us().getPoints()[i]);
-        userCharacterDTO.setAdditionalPoints(us().getAddedPoints()[i]);
-        userCharacterDTO.setData(us().getEquipData()[i]);
-        return userCharacterDTO;
     }
 
     public void sendMessageLoginFail(String message) {
@@ -197,32 +186,42 @@ public class AuthMessageHandler extends BaseMessageHandler {
             }
         }
 
-        //Kiểm tra có đang đăng nhập hay không
-        User userLogin = serverManager.getUserByUserId(userDTO.getUserId());
-        if (userLogin != null) {
-            messageSender.sendMoneyErrorMessage(userLogin, GameString.ACCOUNT_OTHER_LOGIN);
-            userLogin.getSession().closeChannel();
+        // Giành quyền sở hữu userId một cách atomic (chặn double-login & reconnect trước khi phiên cũ lưu DB xong)
+        int claimedUserId = userDTO.getUserId();
+        Long existingSessionId = serverManager.tryClaimUser(claimedUserId, session.getSessionId());
+        if (existingSessionId != null) {
+            Session existingSession = serverManager.getSessionById(existingSessionId);
+            if (existingSession != null && existingSession.getUser() != null) {
+                messageSender.sendMoneyErrorMessage(existingSession.getUser(), GameString.ACCOUNT_OTHER_LOGIN);
+                existingSession.closeChannel();
+            }
 
             sendMessageLoginFail(GameString.LOGIN_ANOTHER_DEVICE);
             return;
         }
 
-        //Dữ liệu tài khoản
-        updateUserFromDTO(userDTO);
+        boolean loginCompleted = false;
+        try {
+            //Dữ liệu tài khoản
+            updateUserFromDTO(userDTO);
 
-        //Dữ liệu nhân vật
-        List<UserCharacterDTO> userCharacterDTOS = userCharacterDAO.findAllByUserId(us().getUserId());
-        if (userCharacterDTOS.isEmpty()) {
-            sendMessageLoginFail(GameString.LOGIN_FAILED);
-            return;
+            //Dữ liệu nhân vật
+            List<UserCharacterDTO> userCharacterDTOS = userCharacterDAO.findAllByUserId(us().getUserId());
+            if (userCharacterDTOS.isEmpty()) {
+                sendMessageLoginFail(GameString.LOGIN_FAILED);
+                return;
+            }
+            updateUserCharacters(userCharacterDTOS);
+
+            us().setUsername(username);
+            us().resetDirtyState();
+            us().setLogged(true);
+            loginCompleted = true;
+        } finally {
+            if (!loginCompleted) {
+                serverManager.releaseUser(claimedUserId, session.getSessionId());
+            }
         }
-        updateUserCharacters(userCharacterDTOS);
-
-        us().setUsername(username);
-        us().setLogged(true);
-
-        // Register into online index for fast lookup
-        serverManager.registerUser(us());
 
         //Tặng quà hằng ngày
         if (Utils.canReceiveDailyReward(userDTO.getDailyRewardTime())) {

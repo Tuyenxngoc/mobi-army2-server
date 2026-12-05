@@ -62,8 +62,8 @@ public class FightManager implements IFightManager {
     @Getter
     private final FightMapManager fightMapManager;
     private final BulletManager bulletManager;
-    private final ScheduledExecutorService fightLoop = Executors.newSingleThreadScheduledExecutor();
-    private final TurnTimer turnTimer = new TurnTimer(fightLoop);
+    private final ScheduledExecutorService fightLoop;
+    private final TurnTimer turnTimer;
     private final List<Boss> pendingBosses = new ArrayList<>();
     private final ClanService clanService;
     private final MessageSender messageSender;
@@ -92,9 +92,16 @@ public class FightManager implements IFightManager {
     private MatchStartSnapshot currentMatch;
 
     public FightManager(FightWait fightWait, ClanService clanService, MessageSender messageSender) {
+        this(fightWait, clanService, messageSender, FightLoopExecutor.next());
+    }
+
+    FightManager(FightWait fightWait, ClanService clanService, MessageSender messageSender,
+                 ScheduledExecutorService fightLoop) {
         this.fightWait = fightWait;
         this.clanService = clanService;
         this.messageSender = messageSender;
+        this.fightLoop = fightLoop;
+        this.turnTimer = new TurnTimer(fightLoop);
         this.players = new Player[MAX_ELEMENT_FIGHT];
         this.fightMapManager = new FightMapManager();
         this.bulletManager = new BulletManager(this, fightMapManager);

@@ -15,14 +15,14 @@ public class UserGiftCodeDAO {
         this.hikariCPManager = hikariCPManager;
     }
 
-    public boolean existsByUserId(int userId) {
+    public boolean existsByGiftCodeIdAndUserId(long giftCodeId, int userId) {
         try (Connection connection = hikariCPManager.getConnection();
-             PreparedStatement statement = connection.prepareStatement("SELECT * FROM user_gift_codes WHERE user_id = ?")) {
-            statement.setInt(1, userId);
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT 1 FROM user_gift_codes WHERE gift_code_id = ? AND user_id = ? LIMIT 1")) {
+            statement.setLong(1, giftCodeId);
+            statement.setInt(2, userId);
             try (ResultSet resultSet = statement.executeQuery()) {
-                if (resultSet.next()) {
-                    return true;
-                }
+                return resultSet.next();
             }
         } catch (SQLException e) {
             e.printStackTrace();

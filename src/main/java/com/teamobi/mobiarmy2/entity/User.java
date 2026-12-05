@@ -29,7 +29,7 @@ import java.util.Set;
 public class User {
     private final Session session;
     private final MessageSender messageSender;
-    private UserState state = UserState.WAITING;
+    private volatile UserState state = UserState.WAITING;
     private String accountId;
     private int userId;
     private String username;
@@ -38,7 +38,7 @@ public class User {
     private int luong;
     private int cup;
     private int rank;
-    private boolean isLogged;
+    private volatile boolean isLogged;
     private boolean isChestLocked;
     private boolean isInvitationLocked;
     private byte activeCharacterId;
@@ -65,10 +65,32 @@ public class User {
     private TrainingManager trainingManager;
     private boolean bot;
     private AimDifficulty botDifficulty = AimDifficulty.MEDIUM;
+    private volatile long mutationVersion = 0;
+    private volatile long savedVersion = 0;
 
     public User(Session session, MessageSender messageSender) {
         this.session = session;
         this.messageSender = messageSender;
+    }
+
+    public synchronized void markDirty() {
+        if (!bot) {
+            mutationVersion++;
+        }
+    }
+
+    public synchronized void markSaved(long versionSnapshot) {
+        if (versionSnapshot > savedVersion) {
+            savedVersion = versionSnapshot;
+        }
+    }
+
+    public synchronized void resetDirtyState() {
+        savedVersion = mutationVersion;
+    }
+
+    public boolean isDirty() {
+        return !bot && mutationVersion != savedVersion;
     }
 
     public boolean isNotWaiting() {
@@ -116,48 +138,57 @@ public class User {
         if (bot || xuUp == 0) {
             return;
         }
-        long sum = xuUp + xu;
+        long sum = (long) xuUp + xu;
         if (sum > GameConstants.MAX_XU) {
             xu = GameConstants.MAX_XU;
         } else if (sum < GameConstants.MIN_XU) {
             xu = GameConstants.MIN_XU;
         } else {
-            xu += xuUp;
+            xu = (int) sum;
         }
+        markDirty();
 
-        sendUpdateMoney();
+        if (messageSender != null) {
+            sendUpdateMoney();
+        }
     }
 
     public synchronized void updateLuong(int luongUp) {
         if (bot || luongUp == 0) {
             return;
         }
-        long sum = luongUp + luong;
+        long sum = (long) luongUp + luong;
         if (sum > GameConstants.MAX_LUONG) {
             luong = GameConstants.MAX_LUONG;
         } else if (sum < GameConstants.MIN_LUONG) {
             luong = GameConstants.MIN_LUONG;
         } else {
-            luong += luongUp;
+            luong = (int) sum;
         }
+        markDirty();
 
-        sendUpdateMoney();
+        if (messageSender != null) {
+            sendUpdateMoney();
+        }
     }
 
     public synchronized void updateCup(int cupUp) {
         if (bot || cupUp == 0) {
             return;
         }
-        long sum = cupUp + cup;
+        long sum = (long) cupUp + cup;
         if (sum > GameConstants.MAX_CUP) {
             cup = GameConstants.MAX_CUP;
         } else if (sum < GameConstants.MIN_CUP) {
             cup = GameConstants.MIN_CUP;
         } else {
-            cup += cupUp;
+            cup = (int) sum;
         }
+        markDirty();
 
-        sendUpdateCup(cupUp);
+        if (messageSender != null) {
+            sendUpdateCup(cupUp);
+        }
     }
 
     public synchronized void updateXp(int xpUp) {
@@ -176,7 +207,7 @@ public class User {
         }
 
         int oldXp = getCurrentXp();
-        long totalXp = xpUp + oldXp;
+        long totalXp = (long) xpUp + oldXp;
         if (totalXp > GameConstants.MAX_XP) {
             totalXp = GameConstants.MAX_XP;
         }
@@ -190,8 +221,11 @@ public class User {
             points[activeCharacterId] += levelDiff * GameConstants.POINT_ON_LEVEL;
         }
         xps[activeCharacterId] = (int) totalXp;
+        markDirty();
 
-        sendUpdateXp(xpUp, levelDiff > 0);
+        if (messageSender != null) {
+            sendUpdateXp(xpUp, levelDiff > 0);
+        }
     }
 
     public short[] getEquips() {
@@ -231,6 +265,7 @@ public class User {
             fightItems[itemIndex] = maxItem;
         }
         fightItems[0] = fightItems[1] = maxItem;
+        markDirty();
     }
 
     public synchronized void addEquipment(EquipmentChest addEquipment) {
@@ -361,6 +396,7 @@ public class User {
             if (updateQuantity == 0) {
                 return;
             }
+            markDirty();
 
             Message ms = new Message(Cmd.INVENTORY_UPDATE);
             ds = ms.writer();
@@ -378,6 +414,7 @@ public class User {
             addedPoints[activeCharacterId][i] += pointsToAdd[i];
         }
         points[activeCharacterId] -= totalPointsToSubtract;
+        markDirty();
     }
 
     public synchronized void updateMission(int missionId, int quantity) {
@@ -385,6 +422,7 @@ public class User {
             return;
         }
         mission[missionId] += quantity;
+        markDirty();
     }
 
     public EquipmentChest getEquipmentByKey(int key) {
@@ -402,10 +440,12 @@ public class User {
         }
         addedPoints[activeCharacterId] = new short[]{0, 0, 10, 10, 10};
         points[activeCharacterId] += total;
+        markDirty();
     }
 
     public synchronized void incrementMaterialsPurchased(byte quantity) {
         materialsPurchased += quantity;
+        markDirty();
     }
 
     public short getInventorySpecialItemCount(byte id) {
@@ -418,10 +458,12 @@ public class User {
 
     public synchronized void addEquipmentChest(EquipmentChest addEquipmentChest) {
         equipmentChest.put(addEquipmentChest.getKey(), addEquipmentChest);
+        markDirty();
     }
 
     public synchronized void addSpecialItemChest(SpecialItemChest addSpecialItemChest) {
         specialItemChest.put(addSpecialItemChest.getItem().getId(), addSpecialItemChest);
+        markDirty();
     }
 
     public synchronized void addDaysToXpX2Time(int days) {
@@ -430,6 +472,7 @@ public class User {
             xpX2Time = now;
         }
         xpX2Time = xpX2Time.plusDays(days);
+        markDirty();
     }
 
     public boolean hasEquipment(short equipIndex, byte vipLevel) {

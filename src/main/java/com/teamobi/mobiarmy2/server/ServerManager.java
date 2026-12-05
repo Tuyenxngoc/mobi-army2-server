@@ -3,10 +3,14 @@ package com.teamobi.mobiarmy2.server;
 import com.teamobi.mobiarmy2.config.ServerConfig;
 import com.teamobi.mobiarmy2.constant.UserState;
 import com.teamobi.mobiarmy2.entity.User;
+import com.teamobi.mobiarmy2.fight.CountdownTimer;
+import com.teamobi.mobiarmy2.fight.FightLoopExecutor;
 import com.teamobi.mobiarmy2.network.NettyServerInitializer;
 import com.teamobi.mobiarmy2.network.Session;
 import com.teamobi.mobiarmy2.service.GameDataService;
+import com.teamobi.mobiarmy2.service.GiftBoxService;
 import com.teamobi.mobiarmy2.service.LeaderboardService;
+import com.teamobi.mobiarmy2.service.UserAutoSaveService;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelOption;
@@ -41,6 +45,8 @@ public class ServerManager {
     private final ExchangeLimitManager exchangeLimitManager;
     private final ServerConfig serverConfig;
     private final HikariCPManager hikariCPManager;
+    @Setter
+    private UserAutoSaveService userAutoSaveService;
 
     public ServerManager(ServerConfig serverConfig,
                          GameDataService gameDataService,
@@ -73,6 +79,9 @@ public class ServerManager {
 
         if (serverConfig.isTet()) {
             exchangeLimitManager.init();
+        }
+        if (userAutoSaveService != null) {
+            userAutoSaveService.start(serverConfig.getAutoSaveIntervalSeconds());
         }
     }
 
@@ -122,17 +131,33 @@ public class ServerManager {
             serverChannel.close().syncUninterruptibly();
         }
 
-        // 2. Kích hoạt cleanup (đẩy POISON_PILL để lưu DB) trước khi đóng channel
+        // 2. Dừng các scheduler nền không tham gia vào luồng logout
+        CountdownTimer.shutdownScheduler();
+        GiftBoxService.shutdownScheduler();
+        if (userAutoSaveService != null) {
+            userAutoSaveService.shutdown();
+        }
+        if (exchangeLimitManager != null) {
+            exchangeLimitManager.shutdown();
+        }
+        if (leaderboardService != null) {
+            leaderboardService.shutdown();
+        }
+
+        // 3. Kích hoạt cleanup (đẩy POISON_PILL để lưu DB) trước khi đóng channel
         List<Session> activeSessions = new ArrayList<>(sessions.values());
         for (Session session : activeSessions) {
             session.cleanup();
             session.closeChannel();
         }
 
-        // 3. Đợi toàn bộ virtual thread của Session chạy xong handleUserLogoutCleanup()
+        // 4. Đợi toàn bộ virtual thread của Session chạy xong handleUserLogoutCleanup()
         Session.shutdownExecutor();
 
-        // 4. Đợi Netty EventLoopGroups tắt hẳn
+        // 5. Dừng shared FightLoopExecutor sau khi mọi session đã rời phòng
+        FightLoopExecutor.shutdown();
+
+        // 6. Đợi Netty EventLoopGroups tắt hẳn
         if (bossGroup != null) {
             bossGroup.shutdownGracefully().syncUninterruptibly();
         }
@@ -140,7 +165,7 @@ public class ServerManager {
             workerGroup.shutdownGracefully().syncUninterruptibly();
         }
 
-        // 5. Đóng DB pool sau khi mọi session đã lưu dữ liệu xong
+        // 7. Đóng DB pool sau khi mọi session và fight loop đã kết thúc
         if (hikariCPManager != null) {
             hikariCPManager.closeDataSource();
         }
@@ -157,6 +182,27 @@ public class ServerManager {
         sessions.put(session.getSessionId(), session);
     }
 
+    /**
+     * Atomically claims online ownership of {@code userId} for {@code sessionId}.
+     *
+     * @return {@code null} if claimed successfully, or the existing owner's {@code sessionId}
+     *         if another session is currently logged in or flushing logout data to DB.
+     */
+    public Long tryClaimUser(int userId, long sessionId) {
+        return userToSession.putIfAbsent(userId, sessionId);
+    }
+
+    /**
+     * Releases online ownership of {@code userId} only if currently held by {@code sessionId}.
+     */
+    public boolean releaseUser(int userId, long sessionId) {
+        return userToSession.remove(userId, sessionId);
+    }
+
+    public Session getSessionById(long sessionId) {
+        return sessions.get(sessionId);
+    }
+
     public void registerUser(User user) {
         if (user != null && user.getSession() != null) {
             userToSession.put(user.getUserId(), user.getSession().getSessionId());
@@ -168,10 +214,7 @@ public class ServerManager {
     }
 
     public void removeSession(Long sessionId) {
-        Session removed = sessions.remove(sessionId);
-        if (removed != null && removed.getUser() != null) {
-            userToSession.remove(removed.getUser().getUserId());
-        }
+        sessions.remove(sessionId);
     }
 
     public Collection<Session> getSessions() {

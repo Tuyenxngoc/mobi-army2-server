@@ -36,6 +36,14 @@ public class ServerConfig {
     private LocalDateTime tetStartTime;
     private LocalDateTime tetEndTime;
     private boolean isTet;
+    private byte areasPerRoom;
+    private int newbieRoomCount;
+    private int intermediateRoomCount;
+    private int vipRoomCount;
+    private int arenaRoomCount;
+    private int freedomRoomCount;
+    private int clanRoomCount;
+    private int autoSaveIntervalSeconds;
 
     public ServerConfig() {
         configMap = new Properties();
@@ -78,6 +86,15 @@ public class ServerConfig {
             tetEndTime = LocalDateTime.parse(configMap.getProperty("tet.end"), DateTimeFormatter.ISO_LOCAL_DATE_TIME);
             LocalDateTime now = LocalDateTime.now();
             isTet = !now.isBefore(tetStartTime) && !now.isAfter(tetEndTime);
+
+            areasPerRoom = (byte) Math.max(1, Byte.parseByte(configMap.getProperty("room.areas_per_room", "10")));
+            newbieRoomCount = Math.max(1, Integer.parseInt(configMap.getProperty("room.newbie.count", "2")));
+            intermediateRoomCount = Math.max(1, Integer.parseInt(configMap.getProperty("room.intermediate.count", "1")));
+            vipRoomCount = Math.max(1, Integer.parseInt(configMap.getProperty("room.vip.count", "1")));
+            arenaRoomCount = Math.max(1, Integer.parseInt(configMap.getProperty("room.arena.count", "1")));
+            freedomRoomCount = Math.max(1, Integer.parseInt(configMap.getProperty("room.freedom.count", "1")));
+            clanRoomCount = Math.max(1, Integer.parseInt(configMap.getProperty("room.clan.count", "1")));
+            autoSaveIntervalSeconds = Math.max(0, Integer.parseInt(configMap.getProperty("autosave.interval_seconds", "300")));
         } catch (Exception e) {
             e.printStackTrace();
             System.exit(1);
