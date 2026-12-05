@@ -13,12 +13,24 @@ public record BulletProfile(
         int startRadius,
         int startOffsetX,
         int startOffsetY,
-        TrajectorySimulator simulator) {
+        TrajectorySimulator simulator,
+        boolean preferHighArc) {
+
+    public BulletProfile(
+            int windPercent, int gravity, int forceBonus,
+            int startRadius, int startOffsetX, int startOffsetY,
+            TrajectorySimulator simulator) {
+        this(windPercent, gravity, forceBonus, startRadius, startOffsetX, startOffsetY, simulator, false);
+    }
 
     public static final int DEFAULT_START_RADIUS = 20;
 
     public static BulletProfile parabolic(int windPercent, int gravity) {
-        return new BulletProfile(windPercent, gravity, 0, DEFAULT_START_RADIUS, 0, 0, ParabolicSimulator.INSTANCE);
+        return new BulletProfile(windPercent, gravity, 0, DEFAULT_START_RADIUS, 0, 0, ParabolicSimulator.INSTANCE, false);
+    }
+
+    public static BulletProfile parabolicHighArc(int windPercent, int gravity) {
+        return new BulletProfile(windPercent, gravity, 0, DEFAULT_START_RADIUS, 0, 0, ParabolicSimulator.INSTANCE, true);
     }
 
     public static BulletProfile parabolic(int windPercent, int gravity, int forceBonus) {
@@ -39,8 +51,8 @@ public record BulletProfile(
      */
     public static BulletProfile forBulletId(int bullId, boolean trainingMode) {
         return switch (bullId) {
-            case 0 -> parabolic(80, 100);                               // Gunner
-            case 1 -> parabolic(50, 50);                                // Aka
+            case 0 -> parabolicHighArc(80, 100);                        // Gunner (ưu tiên siêu cao)
+            case 1 -> parabolicHighArc(50, 50);                         // Aka (ưu tiên siêu cao)
             case 2 -> new BulletProfile(80, 60, 0, DEFAULT_START_RADIUS, 0, 0,
                     SpreadSimulator.of(0, 5, -5));                                                               // 3 tia
             case 6 -> parabolic(70, 90);                                // Item bom phá đất
@@ -48,8 +60,8 @@ public record BulletProfile(
             case 8 -> parabolic(70, 70);                                // Item tơ nhện (đơn)
             case 9 -> new BulletProfile(40, 90, 0, DEFAULT_START_RADIUS, 0, 0,
                     SpreadSimulator.of(-2, 2, -6, 6));                                                           // King Kong
-            case 10 -> parabolic(50, 80);                               // Rocket
-            case 11 -> parabolic(30, 90);                               // Granos
+            case 10 -> parabolicHighArc(50, 80);                        // Rocket (ưu tiên siêu cao)
+            case 11 -> parabolicHighArc(30, 90);                        // Granos (ưu tiên siêu cao)
             case 14 -> parabolic(10, 50);                               // Item laser
             case 17 -> new BulletProfile(30, 100, 0, DEFAULT_START_RADIUS, 0, 0, ApacheSimulator.INSTANCE);     // Apache
             case 19 -> new BulletProfile(20, 50, 0, DEFAULT_START_RADIUS, 0, 0, ChickySimulator.INSTANCE);      // Chicky

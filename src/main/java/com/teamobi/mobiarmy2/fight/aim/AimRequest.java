@@ -17,16 +17,35 @@ public record AimRequest(
         int mapWidth,
         int mapHeight,
         int minForce,
-        int maxForce) {
+        int maxForce,
+        int minAngle) {
 
     public static final int DEFAULT_MIN_FORCE = 1;
     public static final int DEFAULT_MAX_FORCE = 30;
+    public static final int DEFAULT_MIN_ANGLE = -45;
 
     public AimRequest {
         targetHalfW = Math.max(1, targetHalfW);
         targetHalfH = Math.max(1, targetHalfH);
         minForce = Math.max(DEFAULT_MIN_FORCE, Math.min(minForce, DEFAULT_MAX_FORCE));
         maxForce = Math.max(minForce, Math.min(maxForce, DEFAULT_MAX_FORCE));
+        minAngle = Math.max(-89, Math.min(minAngle, 89));
+    }
+
+    /**
+     * Checks whether {@code angle} (in degrees, either facing right or left) respects {@link #minAngle}.
+     */
+    public boolean isAngleAllowed(int angle) {
+        int a = ((angle % 360) + 360) % 360;
+        int elevation;
+        if (a <= 90) {
+            elevation = a;
+        } else if (a <= 270) {
+            elevation = 180 - a;
+        } else {
+            elevation = a - 360;
+        }
+        return elevation >= minAngle && elevation <= 90;
     }
 
     public static Builder builder() {
@@ -48,6 +67,7 @@ public record AimRequest(
         private int mapHeight = 600;
         private int minForce = DEFAULT_MIN_FORCE;
         private int maxForce = DEFAULT_MAX_FORCE;
+        private int minAngle = DEFAULT_MIN_ANGLE;
 
         public Builder shooter(int x, int y) {
             this.shooterX = x;
@@ -87,6 +107,11 @@ public record AimRequest(
             return this;
         }
 
+        public Builder minAngle(int minAngle) {
+            this.minAngle = minAngle;
+            return this;
+        }
+
         public AimRequest build() {
             return new AimRequest(
                     shooterX, shooterY,
@@ -95,7 +120,8 @@ public record AimRequest(
                     windX, windY,
                     collider, pierceTerrain,
                     mapWidth, mapHeight,
-                    minForce, maxForce
+                    minForce, maxForce,
+                    minAngle
             );
         }
     }

@@ -10,9 +10,14 @@ public record SimResult(
         int hitX,
         int hitY,
         int minDistSq,
-        int hitCount) {
+        int hitCount,
+        int dropHeight) {
 
     public SimResult(boolean hit, boolean blockedByTerrain, int frames, int hitX, int hitY, int minDistSq) {
-        this(hit, blockedByTerrain, frames, hitX, hitY, minDistSq, hit ? 1 : 0);
+        this(hit, blockedByTerrain, frames, hitX, hitY, minDistSq, hit ? 1 : 0, 0);
+    }
+
+    public SimResult(boolean hit, boolean blockedByTerrain, int frames, int hitX, int hitY, int minDistSq, int hitCount) {
+        this(hit, blockedByTerrain, frames, hitX, hitY, minDistSq, hitCount, 0);
     }
 }

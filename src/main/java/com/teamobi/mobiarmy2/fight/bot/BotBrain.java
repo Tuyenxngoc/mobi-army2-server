@@ -9,6 +9,7 @@ import com.teamobi.mobiarmy2.fight.aim.AimRequest;
 import com.teamobi.mobiarmy2.fight.aim.AimSolver;
 import com.teamobi.mobiarmy2.fight.aim.BulletProfile;
 import com.teamobi.mobiarmy2.fight.aim.ShotSolution;
+import com.teamobi.mobiarmy2.server.CharacterManager;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
@@ -52,6 +53,7 @@ public final class BotBrain {
 
         FightMapManager map = fightManager.getFightMapManager();
         BulletProfile profile = BulletProfile.forBulletId(bullId, false);
+        int minAngle = CharacterManager.getMinAngle(bot.getCharacterId());
 
         // Thử lần lượt từng mục tiêu ưu tiên (gần nhất / ít máu nhất) cho tới khi tìm được đường bắn
         for (Player target : enemies) {
@@ -66,6 +68,7 @@ public final class BotBrain {
                     .wind(fightManager.getWindX(), fightManager.getWindY())
                     .terrain((px, py) -> map.isCollision((short) px, (short) py), false)
                     .mapSize(map.getWidth(), map.getHeight())
+                    .minAngle(minAngle)
                     .build();
 
             ShotSolution sol = AimSolver.solveExact(req, profile);

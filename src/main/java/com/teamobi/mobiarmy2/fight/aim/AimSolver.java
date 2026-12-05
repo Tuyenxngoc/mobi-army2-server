@@ -20,6 +20,8 @@ import com.teamobi.mobiarmy2.util.Utils;
 public final class AimSolver {
 
     private static final int[] PRIORITY_ANGLES = {45, 60, 35, 70, 25, 78, 15, 83};
+    /** Góc ưu tiên từ cao xuống thấp cho các nhân vật được thưởng sát thương siêu cao (Gunner, Aka, Rocket, Granos). */
+    private static final int[] HIGH_ARC_PRIORITY_ANGLES = {85, 81, 77, 73, 68, 62, 55, 45};
     /** Giới hạn thời gian tối đa khi chưa tìm được nghiệm nào (tránh block fightLoop ở worst-case). */
     static final long MAX_SEARCH_NANOS = 150_000_000L;
     /** Giới hạn thời gian tinh chỉnh thêm tia sau khi đã có ít nhất 1 nghiệm trúng. */
@@ -39,12 +41,17 @@ public final class AimSolver {
         int maxForce = request.maxForce();
         int targetHits = simulator.maxHits();
         boolean targetRight = request.targetX() >= request.shooterX();
+        boolean preferHighArc = profile.preferHighArc();
+        int[] priorityAngles = preferHighArc ? HIGH_ARC_PRIORITY_ANGLES : PRIORITY_ANGLES;
 
         ShotSolution best = null;
         long startNanos = System.nanoTime();
 
         // Pha 1: Hybrid - ước lượng lực bằng công thức parabol tại các góc ưu tiên rồi tinh chỉnh cục bộ
-        for (int baseDeg : PRIORITY_ANGLES) {
+        for (int baseDeg : priorityAngles) {
+            if (baseDeg < request.minAngle()) {
+                continue;
+            }
             if (isTimedOut(startNanos, best != null)) {
                 return best;
             }
@@ -57,10 +64,10 @@ public final class AimSolver {
                     candidateAngle, 3,
                     fCenter, 4,
                     minForce, maxForce,
-                    targetHits, startNanos, best != null
+                    targetHits, preferHighArc, startNanos, best != null
             );
-            best = pickBetter(best, localHit);
-            if (best != null && best.hitCount() >= targetHits) {
+            best = pickBetter(best, localHit, preferHighArc);
+            if (isOptimal(best, targetHits, preferHighArc)) {
                 return best;
             }
         }
@@ -69,33 +76,35 @@ public final class AimSolver {
             return best;
         }
 
-        // Pha 2: Quét nửa mặt phẳng trên theo hướng mục tiêu
+        // Pha 2: Quét nửa mặt phẳng trên theo hướng mục tiêu (tôn trọng minAngle của nhân vật)
         ShotSolution upperHit = sweepAngles(
                 request, profile, simulator,
-                buildAngleSweep(targetRight, true),
-                targetHits, best, startNanos
+                buildAngleSweep(targetRight, true, preferHighArc, request.minAngle()),
+                targetHits, preferHighArc, best, startNanos
         );
-        best = pickBetter(best, upperHit);
+        best = pickBetter(best, upperHit, preferHighArc);
         if (best != null || isTimedOut(startNanos, false)) {
             return best;
         }
 
-        // Nửa dưới (bắn xuống vực) — chỉ cần khi nửa trên chưa có tia nào trúng
-        ShotSolution lowerHit = sweepAngles(
-                request, profile, simulator,
-                buildAngleSweep(targetRight, false),
-                targetHits, null, startNanos
-        );
-        if (lowerHit != null || isTimedOut(startNanos, false)) {
-            return lowerHit;
+        // Nửa dưới (bắn xuống vực) — chỉ quét khi nhân vật được phép bắn góc âm (minAngle < 0)
+        if (request.minAngle() < 0) {
+            ShotSolution lowerHit = sweepAngles(
+                    request, profile, simulator,
+                    buildAngleSweep(targetRight, false, false, request.minAngle()),
+                    targetHits, preferHighArc, null, startNanos
+            );
+            if (lowerHit != null || isTimedOut(startNanos, false)) {
+                return lowerHit;
+            }
         }
 
         // Trường hợp gió ngược cực mạnh hoặc đạn boomerang cần bắn ngược hướng mục tiêu rồi quay lại
         if (request.windX() != 0 || simulator instanceof BoomerangSimulator) {
             return sweepAngles(
                     request, profile, simulator,
-                    buildAngleSweep(!targetRight, true),
-                    targetHits, null, startNanos
+                    buildAngleSweep(!targetRight, true, preferHighArc, request.minAngle()),
+                    targetHits, preferHighArc, null, startNanos
             );
         }
 
@@ -146,7 +155,7 @@ public final class AimSolver {
             int centerAngle, int angleRadius,
             int centerForce, int forceRadius,
             int minForce, int maxForce,
-            int targetHits, long startNanos, boolean alreadyHasSolution) {
+            int targetHits, boolean preferHighArc, long startNanos, boolean alreadyHasSolution) {
 
         ShotSolution best = null;
 
@@ -156,28 +165,31 @@ public final class AimSolver {
                     : new int[]{fixAngle(centerAngle + da), fixAngle(centerAngle - da)};
 
             for (int ang : anglesToTry) {
+                if (!request.isAngleAllowed(ang)) {
+                    continue;
+                }
                 if (isTimedOut(startNanos, alreadyHasSolution || best != null)) {
                     return best;
                 }
                 for (int df = 0; df <= forceRadius; df++) {
                     if (df == 0) {
                         int f = clamp(centerForce, minForce, maxForce);
-                        best = pickBetter(best, evaluateSingle(request, profile, simulator, ang, f));
-                        if (best != null && best.hitCount() >= targetHits) {
+                        best = pickBetter(best, evaluateSingle(request, profile, simulator, ang, f), preferHighArc);
+                        if (isOptimal(best, targetHits, preferHighArc)) {
                             return best;
                         }
                     } else {
                         int fPlus = centerForce + df;
                         if (fPlus >= minForce && fPlus <= maxForce) {
-                            best = pickBetter(best, evaluateSingle(request, profile, simulator, ang, fPlus));
-                            if (best != null && best.hitCount() >= targetHits) {
+                            best = pickBetter(best, evaluateSingle(request, profile, simulator, ang, fPlus), preferHighArc);
+                            if (isOptimal(best, targetHits, preferHighArc)) {
                                 return best;
                             }
                         }
                         int fMinus = centerForce - df;
                         if (fMinus >= minForce && fMinus <= maxForce) {
-                            best = pickBetter(best, evaluateSingle(request, profile, simulator, ang, fMinus));
-                            if (best != null && best.hitCount() >= targetHits) {
+                            best = pickBetter(best, evaluateSingle(request, profile, simulator, ang, fMinus), preferHighArc);
+                            if (isOptimal(best, targetHits, preferHighArc)) {
                                 return best;
                             }
                         }
@@ -190,7 +202,7 @@ public final class AimSolver {
 
     private static ShotSolution sweepAngles(
             AimRequest request, BulletProfile profile, TrajectorySimulator simulator,
-            int[] angles, int targetHits, ShotSolution initialBest, long startNanos) {
+            int[] angles, int targetHits, boolean preferHighArc, ShotSolution initialBest, long startNanos) {
 
         int minForce = request.minForce();
         int maxForce = request.maxForce();
@@ -208,8 +220,8 @@ public final class AimSolver {
                     if (isTimedOut(startNanos, best != null)) {
                         return best;
                     }
-                    best = pickBetter(best, twoStage.findSolution(request, profile, ang, f));
-                    if (best != null && best.hitCount() >= targetHits) {
+                    best = pickBetter(best, twoStage.findSolution(request, profile, ang, f), preferHighArc);
+                    if (isOptimal(best, targetHits, preferHighArc)) {
                         return best;
                     }
                 }
@@ -217,8 +229,8 @@ public final class AimSolver {
                     if (isTimedOut(startNanos, best != null)) {
                         return best;
                     }
-                    best = pickBetter(best, twoStage.findSolution(request, profile, ang, f));
-                    if (best != null && best.hitCount() >= targetHits) {
+                    best = pickBetter(best, twoStage.findSolution(request, profile, ang, f), preferHighArc);
+                    if (isOptimal(best, targetHits, preferHighArc)) {
                         return best;
                     }
                 }
@@ -239,8 +251,8 @@ public final class AimSolver {
                 tested[f] = true;
                 SimResult res = simulator.simulate(request, profile, ang, f);
                 if (res.hit()) {
-                    best = pickBetter(best, toSolution(ang, f, res));
-                    if (best.hitCount() >= targetHits) {
+                    best = pickBetter(best, toSolution(ang, f, res), preferHighArc);
+                    if (isOptimal(best, targetHits, preferHighArc)) {
                         return best;
                     }
                 }
@@ -258,23 +270,23 @@ public final class AimSolver {
                 tested[f] = true;
                 SimResult res = simulator.simulate(request, profile, ang, f);
                 if (res.hit()) {
-                    best = pickBetter(best, toSolution(ang, f, res));
-                    if (best.hitCount() >= targetHits) {
+                    best = pickBetter(best, toSolution(ang, f, res), preferHighArc);
+                    if (isOptimal(best, targetHits, preferHighArc)) {
                         return best;
                     }
                 }
             }
 
-            // Với đạn đơn hoặc khi chưa có nghiệm nào, quét nốt các lực còn lại của góc này
-            if (best == null) {
+            // Với đạn đơn hoặc khi chưa có nghiệm tối ưu, quét nốt các lực còn lại của góc này
+            if (best == null || (preferHighArc && best.superTier() < 2)) {
                 for (int f = minForce; f <= maxForce; f++) {
                     if (tested[f]) {
                         continue;
                     }
                     SimResult res = simulator.simulate(request, profile, ang, f);
                     if (res.hit()) {
-                        best = pickBetter(best, toSolution(ang, f, res));
-                        if (best.hitCount() >= targetHits) {
+                        best = pickBetter(best, toSolution(ang, f, res), preferHighArc);
+                        if (isOptimal(best, targetHits, preferHighArc)) {
                             return best;
                         }
                     }
@@ -284,22 +296,38 @@ public final class AimSolver {
         return best;
     }
 
-    private static int[] buildAngleSweep(boolean targetRight, boolean upperHalf) {
-        int[] angles = new int[90];
+    private static int[] buildAngleSweep(boolean targetRight, boolean upperHalf, boolean preferHighArc, int minAngle) {
         if (upperHalf) {
-            int idx = 0;
-            angles[idx++] = targetRight ? 45 : 135;
-            for (int d = 1; d <= 45; d++) {
-                if (45 + d < 90 && idx < 90) {
-                    angles[idx++] = targetRight ? (45 + d) : (135 - d);
+            int lowElev = Math.max(0, minAngle);
+            int count = 90 - lowElev;
+            int[] angles = new int[count];
+            if (preferHighArc) {
+                // Quét từ góc cao nhất (89° -> lowElev nếu bắn phải, 91° -> 180-lowElev nếu bắn trái)
+                for (int i = 0; i < count; i++) {
+                    int elev = 89 - i;
+                    angles[i] = targetRight ? elev : (180 - elev);
                 }
-                if (45 - d >= 0 && idx < 90) {
-                    angles[idx++] = targetRight ? (45 - d) : (135 + d);
+                return angles;
+            }
+            int center = Math.max(lowElev, 45);
+            int idx = 0;
+            angles[idx++] = targetRight ? center : (180 - center);
+            for (int d = 1; d < 90 && idx < count; d++) {
+                if (center + d < 90 && idx < count) {
+                    int elev = center + d;
+                    angles[idx++] = targetRight ? elev : (180 - elev);
+                }
+                if (center - d >= lowElev && idx < count) {
+                    int elev = center - d;
+                    angles[idx++] = targetRight ? elev : (180 - elev);
                 }
             }
             return angles;
         }
-        for (int i = 0; i < 90; i++) {
+        int negCount = Math.max(0, -minAngle);
+        int[] angles = new int[negCount];
+        for (int i = 0; i < negCount; i++) {
+            // elev = -(i + 1), từ -1° đến minAngle
             angles[i] = targetRight ? (359 - i) : (181 + i);
         }
         return angles;
@@ -318,10 +346,17 @@ public final class AimSolver {
     }
 
     private static ShotSolution toSolution(int angle, int force, SimResult res) {
-        return new ShotSolution(angle, force, 0, res.frames(), res.hitX(), res.hitY(), res.hitCount());
+        return new ShotSolution(angle, force, 0, res.frames(), res.hitX(), res.hitY(), res.hitCount(), res.dropHeight());
     }
 
-    private static ShotSolution pickBetter(ShotSolution current, ShotSolution candidate) {
+    private static boolean isOptimal(ShotSolution solution, int targetHits, boolean preferHighArc) {
+        if (solution == null || solution.hitCount() < targetHits) {
+            return false;
+        }
+        return !preferHighArc || solution.superTier() >= 2;
+    }
+
+    private static ShotSolution pickBetter(ShotSolution current, ShotSolution candidate, boolean preferHighArc) {
         if (candidate == null) {
             return current;
         }
@@ -331,7 +366,17 @@ public final class AimSolver {
         if (candidate.hitCount() != current.hitCount()) {
             return candidate.hitCount() > current.hitCount() ? candidate : current;
         }
-        // Cùng số tia trúng: ưu tiên phát bắn bay nhanh hơn
+        if (preferHighArc) {
+            int candTier = candidate.superTier();
+            int currTier = current.superTier();
+            if (candTier != currTier) {
+                return candTier > currTier ? candidate : current;
+            }
+            if (candidate.dropHeight() != current.dropHeight()) {
+                return candidate.dropHeight() > current.dropHeight() ? candidate : current;
+            }
+        }
+        // Cùng số tia trúng (và cùng bậc siêu cao): ưu tiên phát bắn bay nhanh hơn
         return candidate.framesToHit() < current.framesToHit() ? candidate : current;
     }
 
