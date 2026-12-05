@@ -87,7 +87,9 @@ public class FightManager implements IFightManager {
     private int teamBlueSkippedTurns = 0;
     private int teamRedSkippedTurns = 0;
     private boolean hasActionInTurn = false;
-    private boolean hasShotInTurn = false;// Người chơi đã bắn trong lượt hiện tại (chỉ áp dụng lệnh bắn từ client)
+    @Getter
+    private FightPhase phase = FightPhase.NOT_STARTED;
+    private MatchStartSnapshot currentMatch;
 
     public FightManager(FightWait fightWait, ClanService clanService, MessageSender messageSender) {
         this.fightWait = fightWait;
@@ -101,16 +103,33 @@ public class FightManager implements IFightManager {
     /**
      * Khởi tạo và bắt đầu một ván chơi mới.
      */
+    @Override
     public void startGame() {
+        startGame(fightWait.createMatchStartSnapshot(0L));
+    }
+
+    /**
+     * Khởi tạo và bắt đầu một ván chơi mới từ ảnh chụp bất biến {@link MatchStartSnapshot} do {@link FightWait} cấp.
+     */
+    @Override
+    public void startGame(MatchStartSnapshot snapshot) {
+        if (snapshot == null) {
+            return;
+        }
         fightLoop.submit(wrap(() -> {
+            if (phase != FightPhase.NOT_STARTED) {
+                return;
+            }
+            this.currentMatch = snapshot;
+
             // Tính toán điểm đồng đội
             int totalTeamPointsBlue = 0;
             int totalTeamPointsRed = 0;
-            byte roomType = fightWait.getRoomType();
-            byte numPlayers = fightWait.getNumPlayers();
+            boolean bossRoom = snapshot.isBossRoom();
+            byte numPlayers = snapshot.numPlayers();
 
             for (byte i = 0; i < MAX_USER_FIGHT; i++) {
-                User user = fightWait.getUsers()[i];
+                User user = snapshot.userAt(i);
                 if (user == null) {
                     continue;
                 }
@@ -131,7 +150,7 @@ public class FightManager implements IFightManager {
                     teamPointsPercentBonus += 10;
                 }
 
-                if (roomType == 5) {
+                if (bossRoom) {
                     if (numPlayers > 1) {
                         totalTeamPointsBlue += user.calculateTeamPoints(teamPointsPercentBonus);
                     }
@@ -154,13 +173,13 @@ public class FightManager implements IFightManager {
             log.info("Team points - Blue: {}, Red: {}", teamPointsBlue, teamPointsRed);
 
             // Tải dữ liệu bản đồ
-            fightMapManager.loadMapId(fightWait.getMapId());
+            fightMapManager.loadMapId(snapshot.mapId());
 
             // Tải dữ liệu vị trí
             List<short[]> randomPositions = fightMapManager.getRandomPlayerPositions(MAX_USER_FIGHT);
 
             for (byte i = 0; i < MAX_USER_FIGHT; i++) {
-                User user = fightWait.getUsers()[i];
+                User user = snapshot.userAt(i);
                 if (user == null) {
                     continue;
                 }
@@ -172,7 +191,7 @@ public class FightManager implements IFightManager {
                 // Lấy điểm đồng đội
                 short teamPoints;
                 boolean isTeamBlue = false;
-                if (fightWait.getRoomType() == 5 || i % 2 == 0) {
+                if (bossRoom || i % 2 == 0) {
                     teamPoints = teamPointsBlue;
                     isTeamBlue = true;
                 } else {
@@ -191,7 +210,7 @@ public class FightManager implements IFightManager {
                 }
 
                 // Xóa túi đựng item nếu sử dụng
-                byte[] items = fightWait.getItems(i);
+                byte[] items = snapshot.itemsAt(i);
                 if (items != null) {
                     for (int j = 4; j < items.length; j++) {
                         if (items[j] > 0) {
@@ -201,7 +220,7 @@ public class FightManager implements IFightManager {
                 }
 
                 // Trừ xu cược
-                user.updateXu(-fightWait.getMoney());
+                user.updateXu(-snapshot.money());
 
                 // Cập nhật trạng thái người chơi
                 user.setState(UserState.FIGHTING);
@@ -216,8 +235,8 @@ public class FightManager implements IFightManager {
             startTime = System.currentTimeMillis();
             totalPlayers = MAX_USER_FIGHT;
 
-            if (fightWait.getMoney() > 0) {
-                updateMoneyPlayers(-fightWait.getMoney());
+            if (snapshot.money() > 0) {
+                updateMoneyPlayers(-snapshot.money());
             }
 
             for (int i = 0; i < MAX_USER_FIGHT; i++) {
@@ -229,17 +248,25 @@ public class FightManager implements IFightManager {
             }
 
             // Tạo boss nếu là chế độ đấu trùm
-            if (fightWait.getRoomType() == 5) {
+            if (bossRoom) {
                 initMapBosses();
             }
 
             // Bắt đầu lượt chơi đầu tiên
-            doNextTurn();
+            advanceTurn();
         }));
     }
 
-    public Future<?> leaveGame(int userId) {
-        return fightLoop.submit(wrap(() -> {
+    @Override
+    public void abortGame() {
+        fightLoop.submit(wrap(this::refreshFightManager));
+    }
+
+    public void leaveGame(int userId) {
+        fightLoop.submit(wrap(() -> {
+            if (!phase.isInMatch()) {
+                return;
+            }
             int index = getPlayerIndexByUserId(userId);
             if (index == -1) {
                 return;
@@ -251,13 +278,15 @@ public class FightManager implements IFightManager {
             player.getUser().updateCup(-5);
             player.setUser(null);
 
-            // Gửi thông báo đến ván chơi
-            fightWait.chatMessage(userId, GameString.ESCAPED_GAME);
+            // Gửi thẳng gói chat để không phụ thuộc danh sách phòng (người chơi có thể đã rời FightWait trước)
+            sendChatToBoard(userId, GameString.ESCAPED_GAME);
 
-            // Chuyển lượt nếu người chơi đang trong lượt
-            if (index == getCurrentTurn()) {
+            // Chuyển lượt ngay nếu người thoát đang giữ lượt (chưa bắn), hoặc phe của họ vừa hết người
+            // Đang ở SHOT_IN_FLIGHT thì để hẹn giờ chờ đạn kết thúc lượt, tránh cắt ngang animation
+            if (phase != FightPhase.SHOT_IN_FLIGHT
+                    && ((index == getCurrentTurn() && phase == FightPhase.PLAYER_ACTION) || getMatchResult() != null)) {
                 doNextTurn();
-            } else {
+            } else if (phase != FightPhase.SHOT_IN_FLIGHT) {
                 sendNextTurnMessage(isBossTurn ? bossTurn : playerTurn);
             }
         }));
@@ -266,17 +295,14 @@ public class FightManager implements IFightManager {
     public void handlePlayerShoot(int userId, byte bullId, short x, short y, short angle, byte force, byte force2,
                                   byte numShoot) {
         fightLoop.submit(wrap(() -> {
-            Player player = getPlayerTurn();
-            if (player.getUser() == null || player.getUser().getUserId() != userId) {
+            Player player = acceptTurnCommand(userId, FightPhase.PLAYER_ACTION);
+            if (player == null) {
                 return;
             }
 
-            // Mỗi lượt chỉ được bắn một lần: chặn gói bắn gửi lặp (lag, bấm đúp, client gian lận)
+            // Chuyển pha ngay để chặn gói bắn lặp (lag, bấm đúp, client gian lận)
             // trong khoảng chờ chuyển lượt sau phát bắn đầu tiên
-            if (hasShotInTurn) {
-                return;
-            }
-            hasShotInTurn = true;
+            phase = FightPhase.SHOT_IN_FLIGHT;
 
             // Cập nhật vị trí người chơi
             player.updateXY(x, y);
@@ -288,8 +314,8 @@ public class FightManager implements IFightManager {
 
     public void handlePlayerMove(int userId, short x, short y) {
         fightLoop.submit(wrap(() -> {
-            Player player = getPlayerTurn();
-            if (player.getUser() == null || player.getUser().getUserId() != userId) {
+            Player player = acceptTurnCommand(userId, FightPhase.PLAYER_ACTION);
+            if (player == null) {
                 return;
             }
 
@@ -314,8 +340,8 @@ public class FightManager implements IFightManager {
 
     public void skipTurn(int userId) {
         fightLoop.submit(wrap(() -> {
-            Player player = getPlayerTurn();
-            if (player.getUser() == null || player.getUser().getUserId() != userId) {
+            Player player = acceptTurnCommand(userId, FightPhase.PLAYER_ACTION);
+            if (player == null) {
                 return;
             }
 
@@ -327,9 +353,11 @@ public class FightManager implements IFightManager {
         }));
     }
 
-    // todo check bug
     public void updatePlayerCoordinates(int userId, short x, short y) {
         fightLoop.submit(wrap(() -> {
+            if (!phase.isInMatch()) {
+                return;
+            }
             int index = getPlayerIndexByUserId(userId);
             if (index == -1) {
                 return;
@@ -346,8 +374,8 @@ public class FightManager implements IFightManager {
             sendUpdateCoordinates(player.getIndex());
 
             // Nếu người chơi chết trong lượt của mình (rơi vực), chuyển lượt ngay lập tức
-            // Đã bắn thì để hẹn giờ chờ đạn kết thúc lượt, tránh cắt ngang animation
-            if (player.isDead() && player.getIndex() == getCurrentTurn() && !hasShotInTurn) {
+            // Đang ở SHOT_IN_FLIGHT thì để hẹn giờ chờ đạn kết thúc lượt, tránh cắt ngang animation
+            if (player.isDead() && player.getIndex() == getCurrentTurn() && phase == FightPhase.PLAYER_ACTION) {
                 doNextTurn();
             }
         }));
@@ -355,8 +383,8 @@ public class FightManager implements IFightManager {
 
     public void useItem(int userId, byte itemIndex) {
         fightLoop.submit(wrap(() -> {
-            Player player = getPlayerTurn();
-            if (player.getUser() == null || player.getUser().getUserId() != userId) {
+            Player player = acceptTurnCommand(userId, FightPhase.PLAYER_ACTION);
+            if (player == null) {
                 return;
             }
 
@@ -365,7 +393,7 @@ public class FightManager implements IFightManager {
             }
 
             // Khi đấu boss thì cấm dùng 1 số item
-            if (fightWait.getRoomType() == 5 && UNAUTHORIZED_ITEMS.contains(itemIndex)) {
+            if (isBossRoom() && UNAUTHORIZED_ITEMS.contains(itemIndex)) {
                 messageSender.sendMoneyErrorMessage(player.getUser(), GameString.ITEM_UNAUTHORIZED);
                 return;
             }
@@ -419,9 +447,72 @@ public class FightManager implements IFightManager {
         teamBlueSkippedTurns = 0;
         teamRedSkippedTurns = 0;
         hasActionInTurn = false;
-        hasShotInTurn = false;
+        phase = FightPhase.NOT_STARTED;
+        currentMatch = null;
+        pendingBosses.clear();
         turnTimer.cancel();
         bulletManager.resetBullets();
+    }
+
+    private boolean isBossRoom() {
+        return currentMatch != null && currentMatch.isBossRoom();
+    }
+
+    private byte getMatchMapId() {
+        return currentMatch != null ? currentMatch.mapId() : fightWait.getMapId();
+    }
+
+    private int getMatchMoney() {
+        return currentMatch != null ? currentMatch.money() : 0;
+    }
+
+    private long getCurrentMatchId() {
+        return currentMatch != null ? currentMatch.matchId() : 0L;
+    }
+
+    private boolean isMatchContinuous() {
+        return currentMatch != null && currentMatch.continuous();
+    }
+
+    /**
+     * Validates that the match is in one of the allowed phases and the given user owns the current turn.
+     *
+     * @return the active {@link Player} if accepted, or {@code null} if rejected.
+     */
+    Player acceptTurnCommand(int userId, FightPhase... allowedPhases) {
+        if (!isPhaseAllowed(allowedPhases)) {
+            return null;
+        }
+        Player player = getPlayerTurn();
+        if (player == null || player.getUser() == null || player.isDead() || player.isBot()) {
+            return null;
+        }
+        if (player.getUser().getUserId() != userId) {
+            return null;
+        }
+        return player;
+    }
+
+    private boolean isPhaseAllowed(FightPhase... allowedPhases) {
+        for (FightPhase allowed : allowedPhases) {
+            if (phase == allowed) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void sendChatToBoard(int userId, String message) {
+        try {
+            Message ms = new Message(Cmd.CHAT_TO_BOARD);
+            DataOutputStream ds = ms.writer();
+            ds.writeInt(userId);
+            ds.writeUTF(message);
+            ds.flush();
+            fightWait.sendToTeam(ms);
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
     }
 
     private void sendLuckyUpdate(byte index) {
@@ -720,7 +811,7 @@ public class FightManager implements IFightManager {
         try {
             Message ms = new Message(Cmd.START_ARMY);
             DataOutputStream ds = ms.writer();
-            ds.writeByte(fightWait.getMapId());
+            ds.writeByte(getMatchMapId());
             ds.writeByte(MAX_PLAY_TIME);
             ds.writeShort(teamPoints);
             for (int j = 0; j < MAX_USER_FIGHT; j++) {
@@ -868,12 +959,16 @@ public class FightManager implements IFightManager {
      * phòng (sử dụng mảng BOSS_COUNTS).
      */
     private void initMapBosses() {
-        byte playerCount = fightWait.getNumPlayers();
+        byte playerCount = currentMatch != null ? currentMatch.numPlayers() : 0;
+        if (playerCount <= 0) {
+            return;
+        }
+        int countIndex = Math.min(playerCount - 1, BOSS_COUNTS[0].length - 1);
         List<Boss> spawnBosses = new ArrayList<>();
 
-        switch (fightWait.getMapId()) {
+        switch (getMatchMapId()) {
             case 30 -> {// Bom 1
-                byte bossCount = BOSS_COUNTS[0][playerCount - 1];
+                byte bossCount = BOSS_COUNTS[0][countIndex];
                 for (byte i = 0; i < bossCount; i++) {
                     short bossX = (short) ((i % 2 == 0) ? RandomUtil.nextInt(95, 315) : RandomUtil.nextInt(890, 1070));
                     short bossY = (short) (50 + 40 * RandomUtil.nextInt(3));
@@ -884,7 +979,7 @@ public class FightManager implements IFightManager {
             }
 
             case 31 -> {// Bom 2
-                byte bossCount = BOSS_COUNTS[1][playerCount - 1];
+                byte bossCount = BOSS_COUNTS[1][countIndex];
                 for (byte i = 0; i < bossCount; i++) {
                     short bossX = (short) (RandomUtil.nextInt(445, 800) + i * 50);
                     short bossY = 180;
@@ -897,18 +992,20 @@ public class FightManager implements IFightManager {
             case 32 -> {// Nhện máy
                 short[] tempX = new short[]{505, 1010, 743, 425, 1068};
                 short[] tempY = new short[]{221, 221, 198, 369, 369, 369};
-                byte bossCount = BOSS_COUNTS[2][playerCount - 1];
+                byte bossCount = BOSS_COUNTS[2][countIndex];
                 for (byte i = 0; i < bossCount; i++) {
-                    Boss boss = new RobotSpider(this, tempX[i], tempY[i], (short) 1500);
+                    short x = tempX[i % tempX.length];
+                    short y = tempY[i % tempY.length];
+                    Boss boss = new RobotSpider(this, x, y, (short) 1500);
                     spawnBosses.add(boss);
                 }
             }
 
             case 33 -> {// Thành phố máy
                 short[] tempX = new short[]{420, 580, 720, 240, 55, 900};
-                byte bossCount = BOSS_COUNTS[3][playerCount - 1];
+                byte bossCount = BOSS_COUNTS[3][countIndex];
                 for (int i = 0; i < bossCount; i++) {
-                    short X = tempX[i];
+                    short X = tempX[i % tempX.length];
                     short Y = 200;
                     Boss boss = new Robot(this, X, Y, (short) 3700);
                     spawnBosses.add(boss);
@@ -921,7 +1018,7 @@ public class FightManager implements IFightManager {
                 Boss tRex = new TRex(this, X, Y, (short) 15000);
                 spawnBosses.add(tRex);
 
-                byte bossCount = BOSS_COUNTS[4][playerCount - 1];
+                byte bossCount = BOSS_COUNTS[4][countIndex];
                 for (byte i = 0; i < bossCount; i++) {
                     X = (short) (RandomUtil.nextInt(470, 755));
                     Boss bigBoom = new BigBoom(this, X, Y, (short) 1500);
@@ -930,7 +1027,7 @@ public class FightManager implements IFightManager {
             }
 
             case 35 -> {// Khu vực cấm
-                byte bossCount = BOSS_COUNTS[5][playerCount - 1];
+                byte bossCount = BOSS_COUNTS[5][countIndex];
                 for (byte i = 0; i < bossCount; i++) {
                     short X = (short) (RandomUtil.nextInt(300, 800));
                     short Y = (short) RandomUtil.nextInt(-350, 100);
@@ -962,7 +1059,7 @@ public class FightManager implements IFightManager {
             }
 
             case 37 -> {// Nhện độc
-                byte bossCount = BOSS_COUNTS[7][playerCount - 1];
+                byte bossCount = BOSS_COUNTS[7][countIndex];
                 for (byte i = 0; i < bossCount; i++) {
                     short X = (short) RandomUtil.nextInt(20, fightMapManager.getWidth() - 20);
                     short Y = (short) 250;
@@ -972,7 +1069,7 @@ public class FightManager implements IFightManager {
             }
 
             case 38 -> {// Nghĩa trang 1
-                byte bossCount = BOSS_COUNTS[8][playerCount - 1];
+                byte bossCount = BOSS_COUNTS[8][countIndex];
                 for (byte i = 0; i < bossCount; i++) {
                     short X = (short) ((short) 700 - i * 80);
                     short Y = (short) (RandomUtil.nextInt(30));
@@ -982,7 +1079,7 @@ public class FightManager implements IFightManager {
             }
 
             case 39 -> {// Nghĩa trang 2
-                byte bossCount = BOSS_COUNTS[9][playerCount - 1];
+                byte bossCount = BOSS_COUNTS[9][countIndex];
                 for (byte i = 0; i < bossCount; i++) {
                     short X = (short) (700 - i * 80);
                     short Y = (short) RandomUtil.nextInt(30);
@@ -1026,19 +1123,24 @@ public class FightManager implements IFightManager {
      * Xử lý logic chuyển đổi sang lượt tiếp theo của trận đấu.
      */
     public void doNextTurn() {
+        // Bỏ qua mọi lệnh chuyển lượt đến khi trận chưa bắt đầu hoặc đang quyết toán kết thúc
+        if (!phase.isInMatch()) {
+            return;
+        }
+        advanceTurn();
+    }
+
+    private void advanceTurn() {
         log.info("Turn {} complete. Processing next turn...", turnCount);
 
         // Mọi đường kết thúc lượt đều qua đây: hủy hẹn giờ cũ để không chuyển lượt hai lần
         turnTimer.cancel();
 
-        // Lượt mới: cho phép bắn lại
-        hasShotInTurn = false;
-
         if (turnCount > 0) {
             if (!isBossTurn && playerTurn != -1 && players[playerTurn] != null) {
                 Player p = players[playerTurn];
                 if (!hasActionInTurn) {
-                    if (fightWait.getRoomType() == 5) {
+                    if (isBossRoom()) {
                         p.setInactiveTurns((byte) (p.getInactiveTurns() + 1));
                         log.info("Player {} inactive for {} turns", p.getIndex(), p.getInactiveTurns());
                         if (p.getInactiveTurns() >= 2) {
@@ -1055,7 +1157,7 @@ public class FightManager implements IFightManager {
                         }
                     }
                 } else {
-                    if (fightWait.getRoomType() == 5) {
+                    if (isBossRoom()) {
                         p.setInactiveTurns((byte) 0);
                     } else {
                         if (p.isTeamBlue()) {
@@ -1090,6 +1192,7 @@ public class FightManager implements IFightManager {
         // Kiểm tra kết quả trận đấu
         MatchResult result = getMatchResult();
         if (result != null) {
+            phase = FightPhase.SETTLING;
             fightComplete(result);
             return;
         }
@@ -1100,10 +1203,15 @@ public class FightManager implements IFightManager {
 
         // Tính lượt chơi tiếp theo
         if (playerTurn == -1) {
-            initFirstTurn();
+            if (!initFirstTurn()) {
+                refreshFightManager();
+                return;
+            }
         } else {
             calculateNextTurn();
         }
+
+        phase = isBossTurn ? FightPhase.BOSS_ACTION : FightPhase.PLAYER_ACTION;
 
         // Đặt lại giá trị của người chơi trong lượt mới như thể lực, ..., vv
         if (isBossTurn) {
@@ -1178,7 +1286,7 @@ public class FightManager implements IFightManager {
             if (currentPlayer != null && currentPlayer.isBot()) {
                 long delayMs = RandomUtil.nextInt(1500, 2500);
                 turnTimer.schedule(delayMs, wrap(() ->
-                        BotBrain.takeTurn(this, currentPlayer, fightWait.getRoomType() == 5)));
+                        BotBrain.takeTurn(this, currentPlayer, isBossRoom())));
             } else {
                 // Hết giờ mà người chơi chưa bắn thì tự chuyển lượt
                 turnTimer.schedule((MAX_PLAY_TIME + 10) * 1000L, wrap(this::doNextTurn));
@@ -1191,7 +1299,7 @@ public class FightManager implements IFightManager {
             MapTileExporter.export(
                     fightMapManager,
                     players,
-                    fightWait.getMapId(),
+                    getMatchMapId(),
                     turnCount);
             log.info("Exported map state successfully.");
         } catch (Exception e) {
@@ -1201,36 +1309,42 @@ public class FightManager implements IFightManager {
 
     /**
      * Chọn ngẫu nhiên một người chơi (hoặc Boss nếu là chế độ Boss) đáp ứng đủ yêu
-     * cầu để trở thành
-     * người khai hỏa đi lượt đầu tiên của màn chơi.
+     * cầu để trở thành người khai hỏa đi lượt đầu tiên của màn chơi.
+     *
+     * @return {@code true} nếu tìm được đối tượng hợp lệ, {@code false} nếu không có ứng viên nào.
      */
-    private void initFirstTurn() {
-        byte roomType = fightWait.getRoomType();
-        while (true) {
-            int next;
-            if (roomType == 5) {
-                next = RandomUtil.nextInt(MAX_USER_FIGHT, totalPlayers);
-            } else {
-                next = RandomUtil.nextInt(MAX_USER_FIGHT);
-            }
-            if (players[next] != null && !INVALID_CHARACTER_IDS.contains(players[next].getCharacterId())) {
-                if (next < MAX_USER_FIGHT) {
-                    playerTurn = next;
-                    bossTurn = MAX_USER_FIGHT;
-                    isBossTurn = false;
-                } else {
-                    playerTurn = 0;
-                    bossTurn = next;
-                    isBossTurn = true;
-                }
-                break;
+    boolean initFirstTurn() {
+        boolean bossRoom = isBossRoom();
+        int start = bossRoom ? MAX_USER_FIGHT : 0;
+        int limit = bossRoom ? totalPlayers : Math.min(MAX_USER_FIGHT, players.length);
+
+        List<Integer> candidates = new ArrayList<>();
+        for (int i = start; i < limit; i++) {
+            Player p = players[i];
+            if (p != null && !p.isDead() && !INVALID_CHARACTER_IDS.contains(p.getCharacterId())) {
+                candidates.add(i);
             }
         }
+        if (candidates.isEmpty()) {
+            log.warn("Cannot initialize first turn: no valid candidate in range [{}, {})", start, limit);
+            return false;
+        }
+
+        int next = candidates.get(RandomUtil.nextInt(candidates.size()));
+        if (next < MAX_USER_FIGHT) {
+            playerTurn = next;
+            bossTurn = MAX_USER_FIGHT;
+            isBossTurn = false;
+        } else {
+            playerTurn = 0;
+            bossTurn = next;
+            isBossTurn = true;
+        }
+        return true;
     }
 
     private void calculateNextTurn() {
-        byte roomType = fightWait.getRoomType();
-        if (roomType == 5) {
+        if (isBossRoom()) {
             if (isBossTurn) {
                 playerTurn = getNextValidTurn(playerTurn, 0, MAX_USER_FIGHT);
             } else {
@@ -1265,7 +1379,7 @@ public class FightManager implements IFightManager {
 
     public void giveXpToTeammates(boolean isTeamBlue, int addXP, Player sharer) {
         int i = isTeamBlue ? 0 : 1;
-        int step = fightWait.getRoomType() == 5 ? 1 : 2;
+        int step = isBossRoom() ? 1 : 2;
 
         for (; i < MAX_USER_FIGHT; i += step) {
             Player player = players[i];
@@ -1278,17 +1392,18 @@ public class FightManager implements IFightManager {
         }
     }
 
-    private int getNextValidTurn(int currentTurn, int min, int limit) {
-        int turn = currentTurn + 1;
-        while (turn != currentTurn) {
-            if (turn == limit) {
-                turn = min;
-            }
+    int getNextValidTurn(int currentTurn, int min, int limit) {
+        int range = limit - min;
+        if (range <= 0) {
+            return currentTurn;
+        }
+        int start = (currentTurn < min || currentTurn >= limit) ? min : currentTurn + 1;
+        for (int offset = 0; offset < range; offset++) {
+            int turn = min + ((start - min + offset) % range);
             Player player = players[turn];
             if (player != null && !player.isDead() && !INVALID_CHARACTER_IDS.contains(player.getCharacterId())) {
                 return turn;
             }
-            turn++;
         }
         return currentTurn;
     }
@@ -1300,11 +1415,11 @@ public class FightManager implements IFightManager {
      * null nếu trận đấu đang tiếp tục hoặc chưa bắt đầu
      */
     private MatchResult getMatchResult() {
-        if (!fightWait.isStarted()) {
+        if (!phase.isInMatch()) {
             return null;
         }
 
-        if (fightWait.getRoomType() == 5) {
+        if (isBossRoom()) {
             int playerAliveCount = 0, bossAliveCount = 0, i = 0;
             while (i < MAX_USER_FIGHT) {
                 Player player = players[i];
@@ -1315,7 +1430,7 @@ public class FightManager implements IFightManager {
             }
             while (i < totalPlayers) {
                 Boss boss = (Boss) players[i];
-                if (boss != null && !boss.isDead()) {
+                if (boss != null && !boss.isDead() && !INVALID_CHARACTER_IDS.contains(boss.getCharacterId())) {
                     bossAliveCount++;
                 }
                 i++;
@@ -1401,10 +1516,11 @@ public class FightManager implements IFightManager {
                 DataOutputStream ds = ms.writer();
                 ds.writeByte(winStatus);
                 ds.writeByte(0);// exBonus
+                int matchMoney = getMatchMoney();
                 if (winStatus == 1 || winStatus == 0) {
-                    ds.writeInt(fightWait.getMoney());
+                    ds.writeInt(matchMoney);
                 } else {
-                    ds.writeInt(-fightWait.getMoney());
+                    ds.writeInt(-matchMoney);
                 }
                 ds.flush();
                 messageSender.sendTo(user, ms);
@@ -1416,7 +1532,7 @@ public class FightManager implements IFightManager {
                 // Cộng thêm quà nếu trận đấu là hợp lệ
                 if (!fightInValid) {
                     // Nếu chiến thắng trong đấu boss thì cộng thêm 10xp
-                    if (winStatus == 1 && fightWait.getRoomType() == 5) {
+                    if (winStatus == 1 && isBossRoom()) {
                         user.updateXp(10, true);
 
                         int chance = RandomUtil.nextInt(100);
@@ -1454,7 +1570,7 @@ public class FightManager implements IFightManager {
                 }
 
                 // Cập nhật xu cuối trận
-                int xuUp = fightWait.getMoney();
+                int xuUp = getMatchMoney();
                 if (xuUp > 0) {
                     switch (winStatus) {
                         // Thắng
@@ -1476,7 +1592,7 @@ public class FightManager implements IFightManager {
             }
         }
 
-        if (fightWait.isContinuous()) {
+        if (isMatchContinuous()) {
             if (result == MatchResult.BLUE_WIN) {// Nếu là đấu liên hoàn và thắng thì đổi map
                 fightWait.nextContinuousLevel();
 
@@ -1501,25 +1617,26 @@ public class FightManager implements IFightManager {
             }
         }
 
-        // Kết thúc ván đấu sau 8 giây
-        fightLoop.schedule(wrap(() -> {
-            fightWait.fightComplete();
+        long completedMatchId = getCurrentMatchId();
+        boolean shouldOpenGiftBox = turnCount > 5 && !isBossRoom();
+        boolean isBlueWin = result == MatchResult.BLUE_WIN;
 
-            // Cập nhật mở quà
-            if (turnCount > 5 && fightWait.getRoomType() != 5) {
-                // Đợi thêm 2 giây trước khi mở quà (tổng 10s sau khi đấu xong)
-                fightLoop.schedule(wrap(() -> {
-                    boolean isBlueWin = result == MatchResult.BLUE_WIN;
-                    fightWait.startGiftBoxOpening(isBlueWin);
-                }), 2, TimeUnit.SECONDS);
+        // Kết thúc ván đấu sau 8 giây (dùng TurnTimer để abortGame() có thể hủy nếu cả phòng đã thoát)
+        turnTimer.schedule(8000, wrap(() -> {
+            fightWait.fightComplete(completedMatchId);
+
+            // Cập nhật mở quà sau thêm 2 giây (tổng 10s sau khi đấu xong)
+            if (shouldOpenGiftBox) {
+                fightLoop.schedule(wrap(() ->
+                        fightWait.startGiftBoxOpening(completedMatchId, isBlueWin)), 2, TimeUnit.SECONDS);
             }
 
             refreshFightManager();
-        }), 8, TimeUnit.SECONDS);
+        }));
     }
 
     private byte getRewardMaterialId() {
-        switch (fightWait.getMapId()) {
+        switch (getMatchMapId()) {
             // Bom: Nhôm
             case 30, 31 -> {
                 return 62;
@@ -1568,6 +1685,12 @@ public class FightManager implements IFightManager {
 
     public void createShoot(Player player, byte bullId, short angle, byte force, byte force2, byte numShoot,
                             boolean isNextTurn) {
+        if (!phase.isInMatch()) {
+            return;
+        }
+        if (isNextTurn) {
+            phase = FightPhase.SHOT_IN_FLIGHT;
+        }
         hasActionInTurn = true;
         if (player.isDoubleShoot()) {
             player.setDoubleShoot(false);
@@ -1718,7 +1841,7 @@ public class FightManager implements IFightManager {
 
             // Hồi máu đồng đội
             case 10 -> {
-                byte n = (byte) (fightWait.getRoomType() == 5 ? 1 : 2);
+                byte n = (byte) (isBossRoom() ? 1 : 2);
                 byte i = (byte) (player.isTeamBlue() ? 0 : 1);
                 for (; i < MAX_USER_FIGHT; i += n) {
                     Player pl = players[i];
@@ -1759,7 +1882,11 @@ public class FightManager implements IFightManager {
     }
 
     public Player getPlayerTurn() {
-        return players[getCurrentTurn()];
+        int currentTurn = getCurrentTurn();
+        if (currentTurn < 0 || currentTurn >= players.length) {
+            return null;
+        }
+        return players[currentTurn];
     }
 
     public Player getRandomPlayer(Predicate<Player> condition) {

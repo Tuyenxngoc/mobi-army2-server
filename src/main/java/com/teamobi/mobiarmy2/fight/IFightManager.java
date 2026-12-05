@@ -1,11 +1,14 @@
 package com.teamobi.mobiarmy2.fight;
 
-import java.util.concurrent.Future;
 import java.util.function.Predicate;
 
 public interface IFightManager extends IFightBase {
 
-    Future<?> leaveGame(int userId);
+    void startGame(MatchStartSnapshot snapshot);
+
+    void abortGame();
+
+    void leaveGame(int userId);
 
     void handlePlayerMove(int userId, short x, short y);
 

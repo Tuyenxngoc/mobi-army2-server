@@ -10,7 +10,6 @@ import com.teamobi.mobiarmy2.fight.aim.AimDifficulty;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
@@ -178,6 +177,8 @@ class BotSystemTest {
             ShootCallback onShoot, Runnable onNextTurn) {
         return new IFightManager() {
             public void startGame() {}
+            public void startGame(com.teamobi.mobiarmy2.fight.MatchStartSnapshot snapshot) {}
+            public void abortGame() {}
             public void handlePlayerShoot(int u, byte b, short x, short y, short a, byte f, byte f2, byte n) {}
             public void sendMessageUpdateXY(int index) {}
             public FightMapManager getFightMapManager() { return map; }
@@ -187,7 +188,7 @@ class BotSystemTest {
             public byte getWindY() { return windY; }
             public void doNextTurn() { onNextTurn.run(); }
             public Player getPlayerTurn() { return players[0]; }
-            public Future<?> leaveGame(int userId) { return null; }
+            public void leaveGame(int userId) {}
             public void handlePlayerMove(int userId, short x, short y) {}
             public void skipTurn(int userId) {}
             public void updatePlayerCoordinates(int userId, short x, short y) {}

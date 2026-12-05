@@ -63,6 +63,7 @@ public class FightWait {
     private byte continuousLevel;
     private long endTime;
     private long lastPlayerJoinTime;
+    private long currentMatchId;
 
     private final GiftBoxService giftBoxService;
     private final MessageSender messageSender;
@@ -105,7 +106,9 @@ public class FightWait {
         name = "";
         password = "";
         isPassSet = false;
+        boolean wasStarted = started;
         started = false;
+        currentMatchId++;
         bossIndex = -1;
         numPlayers = 0;
         numReady = 0;
@@ -117,6 +120,10 @@ public class FightWait {
             mapId = CONTINUOUS_MAPS[continuousLevel];
         }
         countdownTimer.stop();
+        if (wasStarted) {
+            // Hủy luồng trận đấu và mọi hẹn giờ chờ kết thúc của ván cũ khi phòng đã trống hẳn
+            fightManager.abortGame();
+        }
     }
 
     public synchronized User getRoomOwner() {
@@ -202,7 +209,7 @@ public class FightWait {
     }
 
     private synchronized void onTimeUp() {
-        if (bossIndex < 0 || bossIndex >= users.length) {
+        if (started || bossIndex < 0 || bossIndex >= users.length) {
             return;
         }
 
@@ -309,6 +316,19 @@ public class FightWait {
         }
     }
 
+    public synchronized MatchStartSnapshot createMatchStartSnapshot(long matchId) {
+        return new MatchStartSnapshot(
+                matchId,
+                room.getType(),
+                mapId,
+                money,
+                numPlayers,
+                isContinuous(),
+                users,
+                items
+        );
+    }
+
     public boolean isContinuous() {
         return room.isContinuous();
     }
@@ -333,7 +353,11 @@ public class FightWait {
         return items[i];
     }
 
-    public synchronized void fightComplete() {
+    public synchronized void fightComplete(long matchId) {
+        // Bỏ qua callback cũ nếu phòng đã reset hoặc đã chuyển sang ván mới
+        if (matchId != currentMatchId || !started) {
+            return;
+        }
         resetReadies();
         countdownTimer.reset();
 
@@ -493,7 +517,8 @@ public class FightWait {
         }
 
         started = true;
-        fightManager.startGame();
+        long matchId = ++currentMatchId;
+        fightManager.startGame(createMatchStartSnapshot(matchId));
 
         resetReadies();
         countdownTimer.stop();
@@ -509,11 +534,8 @@ public class FightWait {
 
     public synchronized void leaveTeam(int userId) {
         if (started) {
-            try {
-                fightManager.leaveGame(userId).get();
-            } catch (Exception e) {
-                log.error("Leave game failed", e);
-            }
+            // Gửi bất đồng bộ sang luồng trận đấu, không gọi .get() để tránh deadlock với handleKickPlayer()
+            fightManager.leaveGame(userId);
         }
 
         int index = getUserIndexByUserId(userId);
@@ -1041,7 +1063,11 @@ public class FightWait {
         sendUpdateItemSlot(us);
     }
 
-    public void startGiftBoxOpening(boolean isBlueWin) {
+    public synchronized void startGiftBoxOpening(long matchId, boolean isBlueWin) {
+        // Bỏ qua nếu phòng đã reset hoặc đã bắt đầu ván mới
+        if (matchId != currentMatchId || started) {
+            return;
+        }
         List<User> winners = new ArrayList<>();
 
         int startIndex = isBlueWin ? 0 : 1;

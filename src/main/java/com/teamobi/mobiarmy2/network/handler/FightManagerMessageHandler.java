@@ -51,6 +51,9 @@ public class FightManagerMessageHandler extends BaseMessageHandler {
     }
 
     public void handleUseItem(Message ms) throws IOException {
+        if (us().getState() != UserState.FIGHTING) {
+            return;
+        }
         byte itemIndex = ms.reader().readByte();
         if (itemIndex != 100) {
             if (itemIndex < 0 || itemIndex >= FightItemManager.FIGHT_ITEMS.size()) {
@@ -65,10 +68,16 @@ public class FightManagerMessageHandler extends BaseMessageHandler {
     }
 
     public void skipTurn() {
+        if (us().getState() != UserState.FIGHTING) {
+            return;
+        }
         fm().skipTurn(us().getUserId());
     }
 
     public void updateCoordinates(Message ms) throws IOException {
+        if (us().getState() != UserState.FIGHTING) {
+            return;
+        }
         DataInputStream dis = ms.reader();
         short x = dis.readShort();
         short y = dis.readShort();
