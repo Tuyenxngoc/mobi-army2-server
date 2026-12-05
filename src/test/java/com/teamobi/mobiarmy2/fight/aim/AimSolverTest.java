@@ -1,0 +1,490 @@
+package com.teamobi.mobiarmy2.fight.aim;
+
+import com.teamobi.mobiarmy2.fight.Bullet;
+import com.teamobi.mobiarmy2.fight.BulletFactory;
+import com.teamobi.mobiarmy2.fight.BulletManager;
+import com.teamobi.mobiarmy2.fight.FightMapManager;
+import com.teamobi.mobiarmy2.fight.IFightBase;
+import com.teamobi.mobiarmy2.fight.ImageData;
+import com.teamobi.mobiarmy2.fight.MapTile;
+import com.teamobi.mobiarmy2.fight.Player;
+import org.junit.jupiter.api.Test;
+
+import java.util.Arrays;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class AimSolverTest {
+
+    private static final int MAP_W = 1200;
+    private static final int MAP_H = 600;
+    private static final TerrainCollider NO_TERRAIN = (x, y) -> false;
+
+    private static AimRequest baseRequest(
+            int shooterX, int shooterY,
+            int targetX, int targetY,
+            int halfW, int halfH,
+            int windX, int windY,
+            TerrainCollider collider,
+            boolean pierceTerrain) {
+        return AimRequest.builder()
+                .shooter(shooterX, shooterY)
+                .target(targetX, targetY, halfW, halfH)
+                .wind(windX, windY)
+                .terrain(collider, pierceTerrain)
+                .mapSize(MAP_W, MAP_H)
+                .build();
+    }
+
+    private static void assertSolutionHits(AimRequest req, BulletProfile profile, ShotSolution sol) {
+        assertNotNull(sol, "Expected a valid shot solution");
+        assertTrue(sol.force() >= req.minForce() && sol.force() <= req.maxForce(),
+                "Force out of bounds: " + sol.force());
+
+        SimResult verify = profile.simulator().simulate(req, profile, sol.angle(), sol.force(), sol.force2());
+        assertTrue(verify.hit(), "Verified simulation must hit target");
+        assertFalse(verify.blockedByTerrain(), "Verified simulation must not be blocked");
+        assertTrue(Math.abs(verify.hitX() - req.targetX()) <= req.targetHalfW(), "Hit X must be inside target box");
+        assertTrue(Math.abs(verify.hitY() - req.targetY()) <= req.targetHalfH(), "Hit Y must be inside target box");
+    }
+
+    @Test
+    void testFlatGroundNoWindRightAndLeft() {
+        BulletProfile gun0 = BulletProfile.forCharacter(0, false);
+
+        AimRequest rightReq = baseRequest(200, 400, 650, 400, 12, 12, 0, 0, NO_TERRAIN, false);
+        ShotSolution rightSol = AimSolver.solveExact(rightReq, gun0);
+        assertSolutionHits(rightReq, gun0, rightSol);
+        assertTrue(rightSol.angle() < 90 || rightSol.angle() > 270, "Shooting right should use right-facing angle");
+
+        AimRequest leftReq = baseRequest(850, 400, 320, 400, 12, 12, 0, 0, NO_TERRAIN, false);
+        ShotSolution leftSol = AimSolver.solveExact(leftReq, gun0);
+        assertSolutionHits(leftReq, gun0, leftSol);
+        assertTrue(leftSol.angle() > 90 && leftSol.angle() < 270, "Shooting left should use left-facing angle");
+    }
+
+    @Test
+    void testElevatedAndLowerTargets() {
+        BulletProfile gun4 = BulletProfile.forCharacter(4, false);
+
+        AimRequest highReq = baseRequest(200, 450, 520, 200, 12, 12, 0, 0, NO_TERRAIN, false);
+        assertSolutionHits(highReq, gun4, AimSolver.solveExact(highReq, gun4));
+
+        AimRequest lowReq = baseRequest(200, 150, 480, 500, 12, 12, 0, 0, NO_TERRAIN, false);
+        assertSolutionHits(lowReq, gun4, AimSolver.solveExact(lowReq, gun4));
+    }
+
+    @Test
+    void testStrongHeadwindTailwindAndVerticalWind() {
+        BulletProfile gun0 = BulletProfile.forCharacter(0, false);
+
+        AimRequest headwindReq = baseRequest(200, 400, 500, 400, 12, 12, -40, 0, NO_TERRAIN, false);
+        assertSolutionHits(headwindReq, gun0, AimSolver.solveExact(headwindReq, gun0));
+
+        AimRequest tailwindUpReq = baseRequest(200, 400, 750, 380, 12, 12, 35, -20, NO_TERRAIN, false);
+        assertSolutionHits(tailwindUpReq, gun0, AimSolver.solveExact(tailwindUpReq, gun0));
+    }
+
+    @Test
+    void testObstacleAvoidanceHighWall() {
+        BulletProfile gun0 = BulletProfile.forCharacter(0, false);
+        TerrainCollider wall = (x, y) -> x >= 380 && x <= 410 && y >= 220;
+
+        AimRequest req = baseRequest(220, 420, 560, 420, 12, 12, 0, 0, wall, false);
+        ShotSolution sol = AimSolver.solveExact(req, gun0);
+        assertSolutionHits(req, gun0, sol);
+        assertTrue(sol.angle() >= 45 && sol.angle() <= 89, "Must shoot high arc over the wall");
+    }
+
+    @Test
+    void testPierceTerrainIgnoresWall() {
+        BulletProfile gun0 = BulletProfile.forCharacter(0, false);
+        TerrainCollider fullWall = (x, y) -> x >= 380 && x <= 410;
+
+        AimRequest blockedReq = baseRequest(220, 420, 560, 420, 12, 12, 0, 0, fullWall, false);
+        assertNull(AimSolver.solveExact(blockedReq, gun0), "Non-piercing shot must not pass through full vertical wall");
+
+        AimRequest piercingReq = baseRequest(220, 420, 560, 420, 12, 12, 0, 0, fullWall, true);
+        assertSolutionHits(piercingReq, gun0, AimSolver.solveExact(piercingReq, gun0));
+    }
+
+    @Test
+    void testUnreachableOutOfRangeReturnsNull() {
+        BulletProfile heavyGun = BulletProfile.parabolic(0, 150);
+        AimRequest req = AimRequest.builder()
+                .shooter(100, 400)
+                .target(3500, 400, 12, 12)
+                .terrain(NO_TERRAIN, false)
+                .mapSize(4000, MAP_H)
+                .build();
+        assertNull(AimSolver.solveExact(req, heavyGun), "Target far beyond max force range must return null");
+    }
+
+    @Test
+    void testAllCharactersProduceExactHits() {
+        AimRequest req = baseRequest(200, 400, 540, 370, 12, 12, 12, -5, NO_TERRAIN, false);
+        for (int characterId = 0; characterId <= 9; characterId++) {
+            BulletProfile profile = BulletProfile.forCharacter(characterId, false);
+            assertSolutionHits(req, profile, AimSolver.solveExact(req, profile));
+        }
+
+        BulletProfile gun9Training = BulletProfile.forCharacter(9, true);
+        assertSolutionHits(req, gun9Training, AimSolver.solveExact(req, gun9Training));
+    }
+
+    @Test
+    void testBotDifficultyNoiseWithinBounds() {
+        BulletProfile gun0 = BulletProfile.forCharacter(0, false);
+        AimRequest req = baseRequest(200, 400, 550, 400, 12, 12, 5, 0, NO_TERRAIN, false);
+
+        ShotSolution exact = AimSolver.solveForBot(req, gun0, AimDifficulty.EXACT);
+        assertSolutionHits(req, gun0, exact);
+
+        for (AimDifficulty diff : new AimDifficulty[]{AimDifficulty.EASY, AimDifficulty.MEDIUM, AimDifficulty.HARD}) {
+            ShotSolution botSol = AimSolver.solveForBot(req, gun0, diff);
+            assertNotNull(botSol);
+            int dForce = Math.abs(botSol.force() - exact.force());
+            assertTrue(dForce <= diff.maxForceNoise, "Force noise should be bounded for " + diff);
+            assertTrue(botSol.force() >= req.minForce() && botSol.force() <= req.maxForce(),
+                    "Force should remain clamped");
+        }
+    }
+
+    @Test
+    void testMatchesRealServerBulletFactoryWithWindAndWall() {
+        short shooterX = 220;
+        short shooterY = 420;
+        short targetX = 560;
+        short targetY = 420;
+        byte windX = -18;
+        byte windY = 12;
+
+        FightMapManager map = new FightMapManager() {
+            @Override
+            public short getWidth() {
+                return MAP_W;
+            }
+
+            @Override
+            public short getHeight() {
+                return MAP_H;
+            }
+        };
+        int wallW = 30;
+        int wallH = 380;
+        int[] wallPixels = new int[wallW * wallH];
+        Arrays.fill(wallPixels, 0xff000000);
+        map.addNewTiles(new MapTile(-1, (short) 380, (short) 220, new ImageData(wallW, wallH, wallPixels), false));
+
+        Player[] players = new Player[2];
+        IFightBase fight = createStubFight(map, players, windX, windY);
+
+        Player shooter = new Player(fight, (byte) 0, shooterX, shooterY, (short) 24, (short) 24, 1000, 0);
+        Player target = new Player(fight, (byte) 0, targetX, targetY, (short) 24, (short) 24, 1000, 0);
+        players[0] = shooter;
+        players[1] = target;
+
+        BulletProfile gun0 = BulletProfile.forBulletId(0, false);
+        AimRequest req = AimRequest.builder()
+                .shooter(shooterX, shooterY)
+                .target(targetX, targetY - 12, 12, 12)
+                .wind(windX, windY)
+                .terrain((px, py) -> map.isCollision((short) px, (short) py), false)
+                .mapSize(MAP_W, MAP_H)
+                .build();
+
+        ShotSolution sol = AimSolver.solveExact(req, gun0);
+        assertNotNull(sol, "Solver must find an arc over the wall under wind");
+
+        BulletManager manager = new BulletManager(fight, map);
+        List<Bullet> bullets = BulletFactory.createBullets(
+                manager, shooter, (byte) 0, (short) sol.angle(), (byte) sol.force(), (byte) 0, (byte) 1);
+        assertEquals(1, bullets.size());
+        Bullet bullet = bullets.getFirst();
+        bullet.setCanCollide(false);
+        manager.addBullet(bullet);
+        manager.updateBullets();
+
+        assertTrue(target.isCollision(bullet.getX(), bullet.getY()),
+                "Real server Bullet must collide with target hitbox at (" + bullet.getX() + "," + bullet.getY() + ")");
+        assertEquals(sol.hitX(), bullet.getX(), "Hit X must match AimSolver exactly");
+        assertEquals(sol.hitY(), bullet.getY(), "Hit Y must match AimSolver exactly");
+    }
+
+    @Test
+    void testTRexBulletProfileMatchesBulletFactoryOffset() {
+        short trexX = 886;
+        short trexY = 428;
+        short targetX = 320;
+        short targetY = 428;
+        byte windX = 15;
+        byte windY = -10;
+
+        FightMapManager map = new FightMapManager() {
+            @Override
+            public short getWidth() {
+                return MAP_W;
+            }
+
+            @Override
+            public short getHeight() {
+                return MAP_H;
+            }
+        };
+
+        Player[] players = new Player[2];
+        IFightBase fight = createStubFight(map, players, windX, windY);
+
+        Player trex = new Player(fight, (byte) 15, trexX, trexY, (short) 45, (short) 50, 15000, 0);
+        Player target = new Player(fight, (byte) 0, targetX, targetY, (short) 24, (short) 24, 1000, 0);
+        players[0] = trex;
+        players[1] = target;
+
+        BulletProfile trexLaser = BulletProfile.forBulletId(40, false);
+        AimRequest req = AimRequest.builder()
+                .shooter(trexX, trexY)
+                .target(targetX, targetY - 12, 12, 12)
+                .wind(windX, windY)
+                .terrain(NO_TERRAIN, false)
+                .mapSize(MAP_W, MAP_H)
+                .forceRange(5, AimRequest.DEFAULT_MAX_FORCE)
+                .build();
+
+        ShotSolution sol = AimSolver.solveExact(req, trexLaser);
+        assertNotNull(sol, "T-Rex laser must find a valid shot");
+
+        BulletManager manager = new BulletManager(fight, map);
+        List<Bullet> bullets = BulletFactory.createBullets(
+                manager, trex, (byte) 40, (short) sol.angle(), (byte) sol.force(), (byte) 0, (byte) 1);
+        assertEquals(1, bullets.size());
+        Bullet bullet = bullets.getFirst();
+        bullet.setCanCollide(false);
+        manager.addBullet(bullet);
+        manager.updateBullets();
+
+        assertTrue(target.isCollision(bullet.getX(), bullet.getY()),
+                "T-Rex bullet from BulletFactory must hit target hitbox");
+        assertTrue(Math.abs(sol.hitX() - bullet.getX()) <= 1,
+                "T-Rex Hit X must match AimSolver within half-open hitbox boundary");
+        assertTrue(Math.abs(sol.hitY() - bullet.getY()) <= 1,
+                "T-Rex Hit Y must match AimSolver within half-open hitbox boundary");
+    }
+
+    @Test
+    void testTazranMatchesRealBulletFactory() {
+        assertCharacterHitsWithRealBulletFactory(7, 21, 200, 400, 480, 390, 12, -5, true);
+        // Trường hợp bắn vòng boomerang ở cự ly gần bên trái
+        assertCharacterHitsWithRealBulletFactory(7, 21, 600, 400, 520, 400, 0, 0, true);
+    }
+
+    @Test
+    void testMagentaMatchesRealBulletFactory() {
+        // Stub IFightBase không phải FightManager nên BulletFactory dùng trainingMode = true
+        assertCharacterHitsWithRealBulletFactory(9, 49, 200, 420, 580, 410, -15, 8, true);
+        assertCharacterHitsWithRealBulletFactory(9, 49, 800, 420, 420, 380, 10, -5, true);
+    }
+
+    @Test
+    void testChickyMatchesRealBulletFactory() {
+        ShotSolution sol = assertCharacterHitsWithRealBulletFactory(6, 19, 200, 420, 560, 420, 10, 0, true);
+        assertTrue(sol.force2() >= TwoStageSimulator.MIN_FORCE2 && sol.force2() <= TwoStageSimulator.MAX_FORCE2,
+                "Chicky solution must produce valid force2 in [1..30], got " + sol.force2());
+    }
+
+    @Test
+    void testApacheMatchesRealBulletFactory() {
+        ShotSolution sol = assertCharacterHitsWithRealBulletFactory(8, 17, 200, 420, 560, 410, -10, 5, true);
+        assertTrue(sol.force2() >= TwoStageSimulator.MIN_FORCE2 && sol.force2() <= TwoStageSimulator.MAX_FORCE2,
+                "Apache solution must produce valid force2 in [1..30], got " + sol.force2());
+    }
+
+    private static ShotSolution assertCharacterHitsWithRealBulletFactory(
+            int characterId, int bullId,
+            int shooterX, int shooterY,
+            int targetX, int targetY,
+            int windX, int windY,
+            boolean trainingMode) {
+        FightMapManager map = new FightMapManager() {
+            @Override
+            public short getWidth() {
+                return MAP_W;
+            }
+
+            @Override
+            public short getHeight() {
+                return MAP_H;
+            }
+        };
+
+        Player[] players = new Player[2];
+        IFightBase fight = createStubFight(map, players, (byte) windX, (byte) windY);
+
+        Player shooter = new Player(fight, (byte) characterId, (short) shooterX, (short) shooterY,
+                (short) 24, (short) 24, 1000, 0);
+        Player target = new Player(fight, (byte) 0, (short) targetX, (short) targetY,
+                (short) 24, (short) 24, 1000, 0);
+        players[0] = shooter;
+        players[1] = target;
+
+        BulletProfile profile = BulletProfile.forCharacter(characterId, trainingMode);
+        AimRequest req = AimRequest.builder()
+                .shooter(shooterX, shooterY)
+                .target(targetX, targetY - 12, 11, 11)
+                .wind(windX, windY)
+                .terrain(NO_TERRAIN, false)
+                .mapSize(MAP_W, MAP_H)
+                .build();
+
+        ShotSolution sol = AimSolver.solveExact(req, profile);
+        assertNotNull(sol, "AimSolver must find solution for characterId=" + characterId);
+
+        BulletManager manager = new BulletManager(fight, map);
+        List<Bullet> created = BulletFactory.createBullets(
+                manager, shooter, (byte) bullId,
+                (short) sol.angle(), (byte) sol.force(), (byte) sol.force2(), (byte) 1);
+        assertFalse(created.isEmpty(), "BulletFactory must create bullet for bullId=" + bullId);
+        for (Bullet b : created) {
+            manager.addBullet(b);
+        }
+        manager.updateBullets();
+
+        boolean anyHit = false;
+        for (Bullet b : manager.getBullets()) {
+            if (target.isCollision(b.getX(), b.getY())) {
+                anyHit = true;
+                break;
+            }
+            if (!b.getTrajectory().isEmpty()) {
+                var last = b.getTrajectory().getLast();
+                if (target.isCollision((short) last.getX(), (short) last.getY())) {
+                    anyHit = true;
+                    break;
+                }
+            }
+        }
+        assertTrue(anyHit,
+                "Real server bullets for characterId=" + characterId + " (angle=" + sol.angle()
+                        + ", force=" + sol.force() + ", force2=" + sol.force2() + ") must hit target");
+        return sol;
+    }
+
+    @Test
+    void testThreeRayMaximizesHitCountWithRealBulletFactory() {
+        // Cự ly gần-trung bình: 3 tia (0, +5, -5) có thể trúng cả 3/3 tia
+        ShotSolution sol = assertMultiRayHitsWithRealBulletFactory(2, 2, 200, 420, 320, 420, 0, 0, 3);
+        assertEquals(3, sol.hitCount(), "3 tia must find a 3/3 hit solution at close-mid range");
+    }
+
+    @Test
+    void testKingKongMaximizesHitCountWithRealBulletFactory() {
+        // King Kong (-6, -2, +2, +6) ở cự ly gần có thể trúng tối thiểu 3/4 tia (thậm chí 4/4)
+        ShotSolution sol = assertMultiRayHitsWithRealBulletFactory(3, 9, 200, 420, 310, 420, 0, 0, 3);
+        assertTrue(sol.hitCount() >= 3, "King Kong must optimize for >= 3 rays hitting, got " + sol.hitCount());
+    }
+
+    @Test
+    void testApacheMaximizesMultiChildHitsWithRealBulletFactory() {
+        // Apache tách 3 viên (±15°): tìm lực/force2 cho nhiều viên con trúng nhất
+        ShotSolution sol = assertMultiRayHitsWithRealBulletFactory(8, 17, 200, 420, 340, 420, 0, 0, 2);
+        assertTrue(sol.hitCount() >= 2, "Apache must optimize for >= 2 child bullets hitting, got " + sol.hitCount());
+    }
+
+    private static ShotSolution assertMultiRayHitsWithRealBulletFactory(
+            int characterId, int bullId,
+            int shooterX, int shooterY,
+            int targetX, int targetY,
+            int windX, int windY,
+            int minExpectedRealHits) {
+        FightMapManager map = new FightMapManager() {
+            @Override
+            public short getWidth() {
+                return MAP_W;
+            }
+
+            @Override
+            public short getHeight() {
+                return MAP_H;
+            }
+        };
+
+        Player[] players = new Player[2];
+        IFightBase fight = createStubFight(map, players, (byte) windX, (byte) windY);
+
+        Player shooter = new Player(fight, (byte) characterId, (short) shooterX, (short) shooterY,
+                (short) 24, (short) 24, 1000, 0);
+        Player target = new Player(fight, (byte) 0, (short) targetX, (short) targetY,
+                (short) 24, (short) 24, 1000, 0);
+        players[0] = shooter;
+        players[1] = target;
+
+        BulletProfile profile = BulletProfile.forCharacter(characterId, true);
+        AimRequest req = AimRequest.builder()
+                .shooter(shooterX, shooterY)
+                .target(targetX, targetY - 12, 11, 11)
+                .wind(windX, windY)
+                .terrain(NO_TERRAIN, false)
+                .mapSize(MAP_W, MAP_H)
+                .build();
+
+        ShotSolution sol = AimSolver.solveExact(req, profile);
+        assertNotNull(sol, "AimSolver must find multi-ray solution for characterId=" + characterId);
+
+        BulletManager manager = new BulletManager(fight, map);
+        List<Bullet> created = BulletFactory.createBullets(
+                manager, shooter, (byte) bullId,
+                (short) sol.angle(), (byte) sol.force(), (byte) sol.force2(), (byte) 1);
+        for (Bullet b : created) {
+            manager.addBullet(b);
+        }
+        manager.updateBullets();
+
+        int realHits = 0;
+        for (Bullet b : manager.getBullets()) {
+            if (target.isCollision(b.getX(), b.getY())) {
+                realHits++;
+            }
+        }
+        assertTrue(realHits >= minExpectedRealHits,
+                "Expected at least " + minExpectedRealHits + " real bullets hitting target for characterId="
+                        + characterId + " (angle=" + sol.angle() + ", force=" + sol.force()
+                        + ", force2=" + sol.force2() + "), got " + realHits);
+        return sol;
+    }
+
+    @Test
+    void testPerformanceFastEnoughForRealtime() {
+        BulletProfile gun0 = BulletProfile.forCharacter(0, false);
+        TerrainCollider wall = (x, y) -> x >= 390 && x <= 410 && y >= 260;
+
+        long startNs = System.nanoTime();
+        int iterations = 50;
+        for (int i = 0; i < iterations; i++) {
+            int targetX = 520 + (i % 10) * 20;
+            int windX = (i % 21) - 10;
+            AimRequest req = baseRequest(200, 420, targetX, 410, 12, 12, windX, 0, wall, false);
+            assertNotNull(AimSolver.solveExact(req, gun0));
+        }
+        long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
+        assertTrue(elapsedMs < 2000, "50 solves with wall avoidance took too long: " + elapsedMs + "ms");
+    }
+
+    private static IFightBase createStubFight(FightMapManager map, Player[] players, byte windX, byte windY) {
+        return new IFightBase() {
+            public void startGame() {}
+            public void handlePlayerShoot(int u, byte b, short x, short y, short a, byte f, byte f2, byte n) {}
+            public void sendMessageUpdateXY(int index) {}
+            public FightMapManager getFightMapManager() { return map; }
+            public Player[] getPlayers() { return players; }
+            public int getTotalPlayers() { return players.length; }
+            public byte getWindX() { return windX; }
+            public byte getWindY() { return windY; }
+            public void doNextTurn() {}
+            public Player getPlayerTurn() { return players[0]; }
+        };
+    }
+}

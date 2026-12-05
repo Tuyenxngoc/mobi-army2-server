@@ -7,6 +7,10 @@ import com.teamobi.mobiarmy2.constant.UserState;
 import com.teamobi.mobiarmy2.entity.Equipment;
 import com.teamobi.mobiarmy2.entity.SpecialItemChest;
 import com.teamobi.mobiarmy2.entity.User;
+import com.teamobi.mobiarmy2.fight.aim.AimRequest;
+import com.teamobi.mobiarmy2.fight.aim.AimSolver;
+import com.teamobi.mobiarmy2.fight.aim.BulletProfile;
+import com.teamobi.mobiarmy2.fight.aim.ShotSolution;
 import com.teamobi.mobiarmy2.fight.boss.*;
 import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.MessageSender;
@@ -993,7 +997,24 @@ public class FightManager implements IFightManager {
 
     public short[] getForceArgXY(int idGun, boolean isXuyenMap, short X, short Y, short toX, short toY, short Mx,
                                  short My, int arg, int force, int msg, int g100) {
-        return null;
+        BulletProfile profile = (idGun == 15)
+                ? BulletProfile.parabolic(msg, g100, 0, BulletProfile.DEFAULT_START_RADIUS, -20, -20)
+                : BulletProfile.parabolic(msg, g100);
+
+        AimRequest request = AimRequest.builder()
+                .shooter(X, Y)
+                .target(toX, toY, Mx, My)
+                .wind(windX, windY)
+                .terrain(isXuyenMap ? null : (px, py) -> fightMapManager.isCollision((short) px, (short) py), isXuyenMap)
+                .mapSize(fightMapManager.getWidth(), fightMapManager.getHeight())
+                .forceRange(force, AimRequest.DEFAULT_MAX_FORCE)
+                .build();
+
+        ShotSolution solution = AimSolver.solveExact(request, profile);
+        if (solution == null) {
+            return null;
+        }
+        return new short[]{(short) solution.angle(), (short) solution.force()};
     }
 
     public void nextTurn() {

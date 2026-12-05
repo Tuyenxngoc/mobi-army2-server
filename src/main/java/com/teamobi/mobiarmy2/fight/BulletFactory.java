@@ -1,5 +1,6 @@
 package com.teamobi.mobiarmy2.fight;
 
+import com.teamobi.mobiarmy2.fight.aim.BulletProfile;
 import com.teamobi.mobiarmy2.fight.bullet.*;
 import com.teamobi.mobiarmy2.util.RandomUtil;
 import com.teamobi.mobiarmy2.util.Utils;
@@ -53,12 +54,12 @@ public class BulletFactory {
                                              byte force, byte force2, byte numShoot) {
         List<Bullet> bullets = new ArrayList<>();
 
-        if (bullId == 49 && bulletManager.getFightManager() instanceof FightManager) { // Magenta trong chế độ bắn thường không phải luyện tập phải cộng lực thêm 5
-            force += 5;
-        }
+        boolean trainingMode = !(bulletManager.getFightManager() instanceof FightManager);
+        BulletProfile profile = BulletProfile.forBulletId(bullId, trainingMode);
+        force += (byte) profile.forceBonus();
 
         // Tính vị trí bắt đầu của viên đạn
-        int[] initTraj = getInitTrajectory(pl, angle, force, 20);
+        int[] initTraj = getInitTrajectory(pl, angle, force, BulletProfile.DEFAULT_START_RADIUS);
         int x = initTraj[0], y = initTraj[1], vx = initTraj[2], vy = initTraj[3];
 
         int characterId = pl.getCharacterId();
@@ -71,7 +72,7 @@ public class BulletFactory {
                         return bullets;
                     }
                     bullets.add(new Bullet(bulletManager, (byte) 0, (pl.isUsePow() ? 630 : (numShoot == 2 ? 210 : 280)),
-                            pl, x, y, vx, vy, 80, 100));
+                            pl, x, y, vx, vy, profile.windPercent(), profile.gravity()));
                 }
                 case 1 -> { // Aka
                     if (isUsingItem || characterId != 1) {
@@ -80,7 +81,8 @@ public class BulletFactory {
                     int damage = (numShoot == 2 ? 109 : 145);
                     int n = pl.isUsePow() ? 6 : 2;
                     for (int i = 0; i < n; i++) {
-                        bullets.add(new Bullet(bulletManager, (byte) 1, damage, pl, x, y, vx, vy, 50, 50));
+                        bullets.add(new Bullet(bulletManager, (byte) 1, damage, pl, x, y, vx, vy,
+                                profile.windPercent(), profile.gravity()));
                     }
                 }
                 case 2 -> { // 3tia
@@ -94,7 +96,7 @@ public class BulletFactory {
                         int[] traj1 = getInitTrajectory(pl, arg, force, 20);
 
                         bullets.add(new Bullet(bulletManager, (byte) 2, damage, pl, traj1[0], traj1[1], traj1[2],
-                                traj1[3], 80, 60));
+                                traj1[3], profile.windPercent(), profile.gravity()));
 
                         if (i == 0) {
                             continue;
@@ -104,7 +106,7 @@ public class BulletFactory {
                         int[] traj2 = getInitTrajectory(pl, arg, force, 20);
 
                         bullets.add(new Bullet(bulletManager, (byte) 2, damage, pl, traj2[0], traj2[1], traj2[2],
-                                traj2[3], 80, 60));
+                                traj2[3], profile.windPercent(), profile.gravity()));
                     }
                 }
 
@@ -132,7 +134,8 @@ public class BulletFactory {
                         return bullets;
                     }
                     for (int i = 0; i < 3; i++) {
-                        bullets.add(new Bullet(bulletManager, (byte) 6, 200, pl, x, y, vx, vy, 70, 90));
+                        bullets.add(new Bullet(bulletManager, (byte) 6, 200, pl, x, y, vx, vy,
+                                profile.windPercent(), profile.gravity()));
                     }
                 }
 
@@ -141,7 +144,8 @@ public class BulletFactory {
                     if (pl.getUsedItemId() != 7) {
                         return bullets;
                     }
-                    bullets.add(new Bullet(bulletManager, (byte) 7, 500, pl, x, y, vx, vy, 70, 80));
+                    bullets.add(new Bullet(bulletManager, (byte) 7, 500, pl, x, y, vx, vy,
+                            profile.windPercent(), profile.gravity()));
                 }
 
                 // Item to nhen
@@ -166,7 +170,8 @@ public class BulletFactory {
                         vx = traj[2];
                         vy = traj[3];
                         bullets.add(new Bullet(bulletManager, (byte) 9,
-                                pl.isUsePow() ? 210 : (numShoot == 2 ? 79 : 105), pl, x, y, vx, vy, 40, 90));
+                                pl.isUsePow() ? 210 : (numShoot == 2 ? 79 : 105), pl, x, y, vx, vy,
+                                profile.windPercent(), profile.gravity()));
                     }
                 }
 
@@ -176,7 +181,8 @@ public class BulletFactory {
                     }
                     for (int i = 0; i < 3; i++) {
                         bullets.add(new Bullet(bulletManager, (byte) 10,
-                                pl.isUsePow() ? 240 : (numShoot == 2 ? 80 : 107), pl, x, y, vx, vy, 50, 80));
+                                pl.isUsePow() ? 240 : (numShoot == 2 ? 80 : 107), pl, x, y, vx, vy,
+                                profile.windPercent(), profile.gravity()));
                     }
                 }
 
@@ -186,7 +192,8 @@ public class BulletFactory {
                     }
                     for (int i = 0; i < 5; i++) {
                         bullets.add(new Bullet(bulletManager, (byte) 11,
-                                pl.isUsePow() ? 140 : (numShoot == 2 ? 47 : 62), pl, x, y, vx, vy, 30, 90));
+                                pl.isUsePow() ? 140 : (numShoot == 2 ? 47 : 62), pl, x, y, vx, vy,
+                                profile.windPercent(), profile.gravity()));
                     }
                 }
 
@@ -201,7 +208,7 @@ public class BulletFactory {
 
                 // Item dan laser
                 case 14 -> {
-                    if (characterId == 13 || pl.getUsedItemId() != 16) {
+                    if (characterId != 13 && pl.getUsedItemId() != 16) {
                         return bullets;
                     }
                     bullets.add(new ItemLaser(bulletManager, 500, pl, x, y, vx, vy));
@@ -315,7 +322,8 @@ public class BulletFactory {
                         return bullets;
                     }
                     for (int i = 0; i < 5; i++) {
-                        bullets.add(new Bullet(bulletManager, (byte) 33, 120, pl, x, y, vx, vy, 50, 80));
+                        bullets.add(new Bullet(bulletManager, (byte) 33, 120, pl, x, y, vx, vy,
+                                profile.windPercent(), profile.gravity()));
                     }
                 }
 
@@ -357,7 +365,9 @@ public class BulletFactory {
                     if (characterId != 15) {
                         return bullets;
                     }
-                    bullets.add(new Bullet(bulletManager, (byte) 40, 220, pl, x - 20, y - 20, vx, vy, 10, 80));
+                    bullets.add(new Bullet(bulletManager, (byte) 40, 220, pl,
+                            x + profile.startOffsetX(), y + profile.startOffsetY(), vx, vy,
+                            profile.windPercent(), profile.gravity()));
                 }
 
                 // T-rex white
@@ -365,7 +375,9 @@ public class BulletFactory {
                     if (characterId != 15) {
                         return bullets;
                     }
-                    bullets.add(new Bullet(bulletManager, (byte) 41, 200, pl, x - 20, y - 20, vx, vy, 10, 80));
+                    bullets.add(new Bullet(bulletManager, (byte) 41, 200, pl,
+                            x + profile.startOffsetX(), y + profile.startOffsetY(), vx, vy,
+                            profile.windPercent(), profile.gravity()));
                 }
 
                 // UFO Lazer
@@ -373,7 +385,8 @@ public class BulletFactory {
                     if (characterId != 16) {
                         return bullets;
                     }
-                    Bullet bullet = new Bullet(bulletManager, (byte) 42, 1000, pl, pl.getX(), pl.getY(), vx, vy, 10, 0);
+                    Bullet bullet = new Bullet(bulletManager, (byte) 42, 1000, pl, pl.getX(), pl.getY(), vx, vy,
+                            profile.windPercent(), profile.gravity());
                     bullet.setCanSuperType(false);
                     bullets.add(bullet);
                 }
@@ -390,7 +403,9 @@ public class BulletFactory {
                         // if (x > this.fm.mapMNG.getWidth()) {
                         // x = 105 - (x - this.fm.mapMNG.getWidth());
                         // }
-                        bullets.add(new Bullet(bulletManager, (byte) 43, 300, pl, x, (short) (y + 50), vx, vy, 0, 100));
+                        bullets.add(new Bullet(bulletManager, (byte) 43, 300, pl, x,
+                                (short) (y + profile.startOffsetY()), vx, vy,
+                                profile.windPercent(), profile.gravity()));
                     }
                 }
 
@@ -403,7 +418,9 @@ public class BulletFactory {
                     for (int i = 0; i < 15; i++) {
                         vxrd = (short) RandomUtil.nextInt(-10, 10);
                         bullets.add(
-                                new Bullet(bulletManager, (byte) 44, 100, pl, x + 51, y + 40, vx + vxrd, vy, 40, 40));
+                                new Bullet(bulletManager, (byte) 44, 100, pl,
+                                        x + profile.startOffsetX(), y + profile.startOffsetY(), vx + vxrd, vy,
+                                        profile.windPercent(), profile.gravity()));
                     }
                 }
 
@@ -421,10 +438,10 @@ public class BulletFactory {
                     }
                     for (byte i = 0; i < 5; i++) {
                         int arg = angle + i * 5;
-                        int[] traj = getInitTrajectory(pl, arg, force, 30);
+                        int[] traj = getInitTrajectory(pl, arg, force, profile.startRadius());
 
-                        bullets.add(new Bullet(bulletManager, (byte) 47, 400, pl, traj[0], traj[1], traj[2], traj[3], 0,
-                                0));
+                        bullets.add(new Bullet(bulletManager, (byte) 47, 400, pl, traj[0], traj[1], traj[2], traj[3],
+                                profile.windPercent(), profile.gravity()));
                     }
                 }
                 // Magenta
