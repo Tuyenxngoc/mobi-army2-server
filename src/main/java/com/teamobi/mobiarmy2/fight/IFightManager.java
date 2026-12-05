@@ -37,8 +37,6 @@ public interface IFightManager extends IFightBase {
 
     void createShoot(Player player, byte bullId, short angle, byte force, byte force2, byte numShoot, boolean isNextTurn);
 
-    void handlePlayerShootResult(int userId);
-
     Player getRandomPlayer(Predicate<Player> condition);
 
     Player findClosestPlayer(short targetX, short targetY);

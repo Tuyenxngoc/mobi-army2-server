@@ -114,15 +114,20 @@ public class Bullet {
         if (collisionResult != null) {
             isCollected = true;
 
-            // Cập nhật tọa độ đạn tại điểm va chạm
+            // Điểm va chạm: pixel đầu tiên bị chạm trên đoạn (preX, preY) -> (x, y)
             short cx = collisionResult[0];
             short cy = collisionResult[1];
 
-            if (x != cx || y != cy) {// Chỉ thêm điểm va chạm nếu khác với điểm hiện tại (tránh trường hợp preX == x && preY == y)
-                x = cx;
-                y = cy;
-                trajectory.add(new Point(x, y));
+            // Thêm điểm va chạm vào trajectory vì client nổ tại điểm cuối của trajectory.
+            // So với (preX, preY) vì điểm này đã được add ở đầu frame, còn (x, y) thì chưa.
+            // Bỏ qua khi chạm ngay tại (preX, preY) để không add trùng điểm.
+            if (cx != preX || cy != preY) {
+                trajectory.add(new Point(cx, cy));
             }
+
+            // Đưa đạn về đúng điểm va chạm
+            x = cx;
+            y = cy;
 
             if (canSuperType) {
                 int type = collisionResult[2]; // Loại va chạm
