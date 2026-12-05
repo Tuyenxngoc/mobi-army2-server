@@ -43,15 +43,12 @@ public class VenomousSpider extends Boss {
             //Gửi message capture
             fightManager.sendCapture(index, player.getIndex());
 
-            //Thả tơ nhện
-            fightManager.createShoot(this, (byte) 8, (short) 270, (byte) 10, (byte) 0, (byte) 1, false);
+            //Thả tơ nhện (để FightManager tự hẹn chuyển lượt sau khi animation đạn kết thúc)
+            fightManager.createShoot(this, (byte) 8, (short) 270, (byte) 10, (byte) 0, (byte) 1, true);
 
             //Di chuyển về vị trí cũ
             x = preX;
             fightManager.sendPlayerFlyPosition(index);
-
-            //Chuyển lượt tiếp theo
-            fightManager.doNextTurn();
         } else {
             if (actionCountdown > 0) {
                 actionCountdown--;
