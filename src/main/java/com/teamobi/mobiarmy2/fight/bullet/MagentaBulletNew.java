@@ -7,6 +7,9 @@ import com.teamobi.mobiarmy2.fight.Point;
 import com.teamobi.mobiarmy2.util.Utils;
 
 public class MagentaBulletNew extends Bullet {
+    private static final int MAX_LASER_STEPS = 3000;
+    private static final int MIN_UPWARD_LASER_Y = -1500;
+
     private final int force;
 
     public MagentaBulletNew(BulletManager bulletManager, byte bullId, int damage, Player player, int x, int y, int vx, int vy, byte force) {
@@ -19,8 +22,8 @@ public class MagentaBulletNew extends Bullet {
     public void update() {
         super.update();
 
-        // Viên đạn đã đạt đỉnh khi vy >= 0
-        if (vy >= 0) {
+        // Viên đạn đã đạt đỉnh khi vy >= 0 (chỉ chiếu laser nếu chưa va chạm/ra biên trước đó)
+        if (!isCollected && vy >= 0) {
             isCollected = true; // Kết thúc viên đạn khi đạt đỉnh
 
             // Lưu lại tọa độ tại đỉnh
@@ -37,28 +40,38 @@ public class MagentaBulletNew extends Bullet {
             deltaX = (force * Utils.cos(arg)) >> 10;
             deltaY = (force * Utils.sin(arg)) >> 10;
 
-            short newX = (short) last.getX();
-            short newY = (short) last.getY();
+            // Tránh lặp vô hạn khi vector bước tia laser bằng (0, 0) (vd: force = 0 ở chế độ luyện tập)
+            if (deltaX == 0 && deltaY == 0) {
+                return;
+            }
 
-            while (true) {
-                if ((newX < -100) || (newX > bulletManager.getFightMapManager().getWidth() + 100) || (newY > bulletManager.getFightMapManager().getHeight() + 100)) {
+            int newX = last.getX();
+            int newY = last.getY();
+            int mapWidth = bulletManager.getFightMapManager().getWidth();
+            int mapHeight = bulletManager.getFightMapManager().getHeight();
+
+            for (int step = 0; step < MAX_LASER_STEPS; step++) {
+                if (newX < -100 || newX > mapWidth + 100 || newY > mapHeight + 100
+                        || (deltaY > 0 && newY < MIN_UPWARD_LASER_Y)) {
                     break;
                 }
-                short[] collisionResult = bulletManager.getCollisionPoint(this, newX, newY, (short) (newX + deltaX), (short) (newY - deltaY), false, false);
+                int nextX = newX + deltaX;
+                int nextY = newY - deltaY;
+                short[] collisionResult = bulletManager.getCollisionPoint(
+                        this, (short) newX, (short) newY, (short) nextX, (short) nextY, false, false);
                 if (collisionResult != null) {
-
                     newX = collisionResult[0];
                     newY = collisionResult[1];
 
                     if (canCollide) {
-                        bulletManager.handleCollision(newX, newY, this);
+                        bulletManager.handleCollision((short) newX, (short) newY, this);
                     }
 
                     break;
                 }
 
-                newX += (short) deltaX;
-                newY -= (short) deltaY;
+                newX = nextX;
+                newY = nextY;
             }
 
             trajectory.add(new Point(newX, newY));

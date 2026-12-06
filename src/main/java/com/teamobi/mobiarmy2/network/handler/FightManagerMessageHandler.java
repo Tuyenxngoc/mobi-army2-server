@@ -48,10 +48,10 @@ public class FightManagerMessageHandler extends BaseMessageHandler {
         short x = dis.readShort();
         short y = dis.readShort();
         short angle = (short) Utils.clamp(dis.readShort(), -360, 360);
-        byte force = (byte) Utils.clamp(dis.readByte(), 0, 30);
+        byte force = (byte) Utils.clamp(dis.readByte(), 1, 30);
         byte force2 = 0;
         if (bullId == 17 || bullId == 19) {
-            force2 = (byte) Utils.clamp(dis.readByte(), 0, 30);
+            force2 = (byte) Utils.clamp(dis.readByte(), 1, 30);
         }
         byte numShoot = (byte) Utils.clamp(dis.readByte(), 1, 2);
 
@@ -169,10 +169,10 @@ public class FightManagerMessageHandler extends BaseMessageHandler {
         short x = dis.readShort();
         short y = dis.readShort();
         short angle = (short) Utils.clamp(dis.readShort(), -360, 360);
-        byte force = (byte) Utils.clamp(dis.readByte(), 0, 30);
+        byte force = (byte) Utils.clamp(dis.readByte(), 1, 30);
         byte force2 = 0;
         if (bullId == 17 || bullId == 19) {
-            force2 = (byte) Utils.clamp(dis.readByte(), 0, 30);
+            force2 = (byte) Utils.clamp(dis.readByte(), 1, 30);
         }
         byte numShoot = (byte) Utils.clamp(dis.readByte(), 1, 2);
 

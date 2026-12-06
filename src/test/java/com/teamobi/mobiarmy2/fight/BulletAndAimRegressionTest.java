@@ -4,17 +4,21 @@ import com.teamobi.mobiarmy2.fight.aim.AimRequest;
 import com.teamobi.mobiarmy2.fight.aim.AimSolver;
 import com.teamobi.mobiarmy2.fight.aim.BulletProfile;
 import com.teamobi.mobiarmy2.fight.aim.TerrainCollider;
+import com.teamobi.mobiarmy2.fight.bullet.MagentaBulletNew;
 import com.teamobi.mobiarmy2.util.Utils;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -283,6 +287,83 @@ class BulletAndAimRegressionTest {
             assertNull(AimSolver.solveExact(farReq, profile),
                     "characterId=" + ch + " must return null for unreachable target");
         }
+    }
+
+    @Test
+    void magentaBulletAvoidsInfiniteLoopAndDoesNotFireLaserAfterCollision() throws Exception {
+        FightMapManager map = new FightMapManager();
+        setMapDimensions(map, (short) 600, (short) 400);
+        int[] floorPixels = new int[600 * 50];
+        Arrays.fill(floorPixels, 0xff808080);
+        map.addNewTiles(new MapTile(1, (short) 0, (short) 300, new ImageData(600, 50, floorPixels), true));
+
+        IFightBase fight = stubFight(map, (byte) 0, (byte) 0);
+        Player magenta = makePlayer(fight, 9, 100, 290, -1);
+
+        // Case 1a: force = 0 (chế độ luyện tập, forceBonus = 0) -> deltaX=deltaY=0, không lặp vô hạn
+        BulletManager bmZero = new BulletManager(fight, map);
+        bmZero.addShoot(magenta, (byte) 49, (short) 45, (byte) 0, (byte) 0, (byte) 1);
+        assertEquals(1, bmZero.getBullets().size());
+        assertTimeoutPreemptively(Duration.ofSeconds(2), bmZero::updateBullets,
+                "Magenta with force=0 must not hang in an infinite loop");
+        Bullet zeroBullet = bmZero.getBullets().getFirst();
+        assertTrue(zeroBullet.isCollected());
+        assertEquals(0, zeroBullet.getDXLaser());
+        assertEquals(0, zeroBullet.getDYLaser());
+
+        // Case 1b: force = 1 với hướng 45° ((1 * 724) >> 10 == 0 cho cả X và Y) -> không lặp vô hạn
+        BulletManager bmForceOneDiag = new BulletManager(fight, map);
+        MagentaBulletNew diagForceOne = new MagentaBulletNew(bmForceOneDiag, (byte) 49, 400, magenta, 110, 110, 0, 0, (byte) 1);
+        diagForceOne.getTrajectory().add(new Point(100, 100));
+        bmForceOneDiag.addBullet(diagForceOne);
+        assertTimeoutPreemptively(Duration.ofSeconds(2), bmForceOneDiag::updateBullets,
+                "Magenta with force=1 at 45 degrees must not hang in an infinite loop");
+        assertTrue(diagForceOne.isCollected());
+        assertEquals(0, diagForceOne.getDXLaser());
+        assertEquals(0, diagForceOne.getDYLaser());
+
+        // Case 2: va chạm đất ngay khi đang có vy >= 0 -> chỉ nổ 1 lần, không bắn tiếp tia laser
+        AtomicInteger collisionCalls = new AtomicInteger();
+        BulletManager bmCollision = new BulletManager(fight, map) {
+            @Override
+            public void handleCollision(short x, short y, Bullet bullet) {
+                collisionCalls.incrementAndGet();
+            }
+        };
+        MagentaBulletNew downwardHit = new MagentaBulletNew(bmCollision, (byte) 49, 400, magenta, 100, 295, 10, 10, (byte) 20);
+        bmCollision.addBullet(downwardHit);
+        bmCollision.updateBullets();
+        assertEquals(1, collisionCalls.get(), "Magenta colliding with vy>=0 must not collide a second time via laser");
+        assertEquals(0, downwardHit.getDXLaser(), "Collided Magenta must not emit laser dX");
+        assertEquals(0, downwardHit.getDYLaser(), "Collided Magenta must not emit laser dY");
+
+        // Case 3: tia laser hướng lên trên (deltaY > 0, deltaX == 0) -> dừng sớm ở biên trên, không tràn short
+        BulletManager bmUp = new BulletManager(fight, map);
+        MagentaBulletNew upwardLaser = new MagentaBulletNew(bmUp, (byte) 49, 400, magenta, 200, 100, 0, 1, (byte) 10);
+        // Thêm điểm đầu thấp hơn để deltaY = last.y - first.y > 0 (=> arg = 90°, sin > 0 => laser đi lên)
+        upwardLaser.getTrajectory().add(new Point(200, 90));
+        bmUp.addBullet(upwardLaser);
+        assertTimeoutPreemptively(Duration.ofSeconds(2), bmUp::updateBullets,
+                "Upward Magenta laser must terminate cleanly");
+        assertTrue(upwardLaser.getTrajectory().getLast().getY() <= -1500
+                && upwardLaser.getTrajectory().getLast().getY() >= -1600,
+                "Upward Magenta laser should stop cleanly near upper Y bound");
+
+        // Case 4: bắn vòng cung cao (đỉnh y < -1000) chiếu laser hướng xuống -> vẫn chạm sàn bình thường
+        AtomicInteger highArcHits = new AtomicInteger();
+        BulletManager bmHighArc = new BulletManager(fight, map) {
+            @Override
+            public void handleCollision(short x, short y, Bullet bullet) {
+                highArcHits.incrementAndGet();
+            }
+        };
+        MagentaBulletNew highArc = new MagentaBulletNew(bmHighArc, (byte) 49, 400, magenta, 200, -1100, 1, 1, (byte) 20);
+        // Điểm đầu ở dưới (y = 280), đỉnh ở trên (y = -1100) => deltaY < 0 => laser chiếu xuống sàn y = 300
+        highArc.getTrajectory().add(new Point(150, 280));
+        bmHighArc.addBullet(highArc);
+        bmHighArc.updateBullets();
+        assertEquals(1, highArcHits.get(), "High-arc Magenta shot from y<-1000 must still hit the floor");
+        assertEquals(300, highArc.getTrajectory().getLast().getY());
     }
 
     private static void setMapDimensions(FightMapManager map, short width, short height) throws Exception {
