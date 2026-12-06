@@ -19,6 +19,9 @@ public class B52Bullet extends Bullet {
     @Override
     public void update() {
         super.update();
+        if (isCollected) {
+            return;
+        }
 
         boolean reachedX = x >= target.getX();
         boolean reachedY = y >= target.getY();
@@ -33,9 +36,12 @@ public class B52Bullet extends Bullet {
             vy = 0;
         }
 
-        if (reachedY) {
-            canPassThroughMap = false;
-            canPassThroughPlayers = false;
+        if (reachedX && reachedY) {
+            isCollected = true;
+            trajectory.add(new Point(x, y));
+            if (canCollide) {
+                bulletManager.handleCollision(x, y, this);
+            }
         }
     }
 }

@@ -17,6 +17,7 @@ public class ChickyBullet extends Bullet {
     @Override
     public void update() {
         super.update();
+        // Chủ đích không chặn !isCollected: cho phép đạn mẹ và trứng có thể thả & nổ cùng lúc đúng frame force2
         if (force2 == frame) {
             bulletManager.addBullet(new ChickyTrung(bulletManager, (byte) 20, baseDamage, player, x, y, 0, 0, 10, 30));
         }

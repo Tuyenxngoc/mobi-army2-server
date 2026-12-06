@@ -2,6 +2,7 @@ package com.teamobi.mobiarmy2.fight.bullet;
 
 import com.teamobi.mobiarmy2.fight.Bullet;
 import com.teamobi.mobiarmy2.fight.BulletManager;
+import com.teamobi.mobiarmy2.fight.FightMapManager;
 import com.teamobi.mobiarmy2.fight.Player;
 import com.teamobi.mobiarmy2.fight.Point;
 
@@ -20,7 +21,10 @@ public class ItemBomB52 extends Bullet {
     public void update() {
         super.update();
         if (isCollected) {
-            bulletManager.addBullet(new B52Bullet(bulletManager, baseDamage, player, x - 140, y - 322, new Point(x, y)));
+            FightMapManager map = bulletManager.getFightMapManager();
+            if (!isOutOfBounds(bullId, x, y, map.getWidth(), map.getHeight())) {
+                bulletManager.addBullet(new B52Bullet(bulletManager, baseDamage, player, x - 140, y - 322, new Point(x, y)));
+            }
         }
     }
 }

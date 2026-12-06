@@ -124,6 +124,30 @@ class FightWaitKickRaceTest {
         assertFalse(fw.isFightWaitInvalid());
     }
 
+    @Test
+    void inviteToRoomRequiresRoomOwnerNotStartedAndNonNullOwner() throws Exception {
+        Room room = createContinuousBossRoom();
+        FightWait fw = room.getFightWaits()[0];
+
+        // 1. Phòng trống (roomOwner == null) -> không được NPE và không tra ServerManager
+        assertDoesNotThrow(() -> fw.inviteToRoom(1, 999));
+
+        User owner = createUser(1);
+        User guest = createUser(2);
+        fw.addUser(owner);
+        fw.addUser(guest);
+
+        // 2. Khách (không phải chủ phòng) gọi inviteToRoom -> bị chặn trước khi đụng ServerManager (không đăng ký bean)
+        assertDoesNotThrow(() -> fw.inviteToRoom(guest.getUserId(), 999));
+
+        // 3. Trận đã bắt đầu -> kể cả chủ phòng gọi inviteToRoom cũng bị chặn sớm
+        setField(fw, "started", true);
+        assertDoesNotThrow(() -> fw.inviteToRoom(owner.getUserId(), 999));
+
+        fw.leaveTeam(guest.getUserId());
+        fw.leaveTeam(owner.getUserId());
+    }
+
     private Room createContinuousBossRoom() {
         return new Room((byte) 0, (byte) 5, 100, 100, (byte) 30, (byte) 39,
                 null, true, (byte) 1, (byte) 8, (byte) 8, (byte) 0);

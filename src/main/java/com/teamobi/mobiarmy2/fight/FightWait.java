@@ -222,6 +222,9 @@ public class FightWait {
         }
 
         User user = getRoomOwner();
+        if (user == null) {
+            return;
+        }
         sendMessageKick(bossIndex, "Không start ván");
         handleUserRemoval(bossIndex);
         if (numPlayers <= 0 || !hasHumanPlayer()) {
@@ -457,7 +460,7 @@ public class FightWait {
         }
 
         User roomOwner = getRoomOwner();
-        if (roomOwner.getUserId() != userId) {
+        if (roomOwner == null || roomOwner.getUserId() != userId) {
             return;
         }
 
@@ -656,7 +659,7 @@ public class FightWait {
         }
 
         User roomOwner = getRoomOwner();
-        if (roomOwner.getUserId() != userId) {
+        if (roomOwner == null || roomOwner.getUserId() != userId) {
             return;
         }
 
@@ -723,7 +726,8 @@ public class FightWait {
             return;
         }
 
-        if (getRoomOwner().getUserId() == userId) {
+        User roomOwner = getRoomOwner();
+        if (roomOwner != null && roomOwner.getUserId() == userId) {
             return;
         }
 
@@ -757,7 +761,8 @@ public class FightWait {
         if (started) {
             return;
         }
-        if (getRoomOwner().getUserId() != userId) {
+        User roomOwner = getRoomOwner();
+        if (roomOwner == null || roomOwner.getUserId() != userId) {
             return;
         }
 
@@ -771,7 +776,7 @@ public class FightWait {
         }
 
         User roomOwner = getRoomOwner();
-        if (roomOwner.getUserId() != userId) {
+        if (roomOwner == null || roomOwner.getUserId() != userId) {
             return;
         }
 
@@ -809,7 +814,8 @@ public class FightWait {
             return;
         }
 
-        if (getRoomOwner().getUserId() != userId) {
+        User roomOwner = getRoomOwner();
+        if (roomOwner == null || roomOwner.getUserId() != userId) {
             return;
         }
 
@@ -821,7 +827,8 @@ public class FightWait {
             return;
         }
 
-        if (getRoomOwner().getUserId() != userId) {
+        User roomOwner = getRoomOwner();
+        if (roomOwner == null || roomOwner.getUserId() != userId) {
             return;
         }
 
@@ -903,7 +910,7 @@ public class FightWait {
         }
 
         User roomOwner = getRoomOwner();
-        if (roomOwner.getUserId() != userId) {
+        if (roomOwner == null || roomOwner.getUserId() != userId) {
             return;
         }
 
@@ -983,7 +990,7 @@ public class FightWait {
         }
 
         User roomOwner = getRoomOwner();
-        if (roomOwner.getUserId() != userId) {
+        if (roomOwner == null || roomOwner.getUserId() != userId) {
             return;
         }
 
@@ -1014,11 +1021,18 @@ public class FightWait {
         }
     }
 
-    public synchronized void inviteToRoom(int userId) {
+    public synchronized void inviteToRoom(int inviterUserId, int targetUserId) {
+        if (started) {
+            return;
+        }
+
         User roomOwner = getRoomOwner();
+        if (roomOwner == null || roomOwner.getUserId() != inviterUserId) {
+            return;
+        }
 
         User user = ApplicationContext.getInstance()
-                .getBean(ServerManager.class).getUserByUserId(userId);
+                .getBean(ServerManager.class).getUserByUserId(targetUserId);
         if (user == null) {
             messageSender.sendServerMessage(roomOwner, GameString.INVITE_OFFLINE);
             return;

@@ -17,6 +17,7 @@ public class ItemTuSat extends Bullet {
         isCollected = true;
         trajectory.add(new Point(x, y));
         trajectory.add(new Point(x, y));
+        // Chủ đích: gây sát thương nổ bình thường lên cả người dùng (không ép die()), nếu đủ máu/thủ/vô hình vẫn sống
         bulletManager.handleCollision(x, y, this);
     }
 }

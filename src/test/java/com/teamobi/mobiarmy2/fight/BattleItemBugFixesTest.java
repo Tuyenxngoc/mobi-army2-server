@@ -3,11 +3,14 @@ package com.teamobi.mobiarmy2.fight;
 import com.teamobi.mobiarmy2.constant.Cmd;
 import com.teamobi.mobiarmy2.entity.User;
 import com.teamobi.mobiarmy2.fight.aim.TerrainCollider;
+import com.teamobi.mobiarmy2.fight.bullet.ItemBomB52;
 import com.teamobi.mobiarmy2.fight.bullet.ItemBomMu;
 import com.teamobi.mobiarmy2.fight.bullet.ItemDongBang;
+import com.teamobi.mobiarmy2.fight.bullet.ItemLaser;
 import com.teamobi.mobiarmy2.fight.bullet.ItemMuaDan;
 import com.teamobi.mobiarmy2.fight.bullet.ItemSaoBang;
 import com.teamobi.mobiarmy2.fight.bullet.ItemTenLua;
+import com.teamobi.mobiarmy2.fight.bullet.ItemTraiPha;
 import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.MessageSender;
 import org.junit.jupiter.api.Test;
@@ -265,6 +268,146 @@ class BattleItemBugFixesTest {
     }
 
     @Test
+    void flagBulletsDoNotSpawnChildrenWhenOutOfBounds() throws Exception {
+        List<Message> sent = new ArrayList<>();
+        FightManager fm = createFight(sent);
+        Player blue = fm.getPlayers()[0];
+        BulletManager bm = new BulletManager(fm, fm.getFightMapManager());
+
+        // Map rộng 500, cao 300 -> x = -150 hoặc y = 450 là ngoài biên (isOutOfBounds == true)
+        bm.addBullet(new ItemBomB52(bm, 600, blue, -150, 100, -10, 0));
+        bm.updateBullets();
+        assertEquals(1, bm.getBullets().size(), "Out-of-bounds ItemBomB52 must not spawn B52Bullet");
+
+        bm.resetBullets();
+        bm.addBullet(new ItemLaser(bm, 500, blue, 650, 100, 10, 0));
+        bm.updateBullets();
+        assertEquals(1, bm.getBullets().size(), "Out-of-bounds ItemLaser must not spawn ItemLaserDelay");
+
+        bm.resetBullets();
+        bm.addBullet(new ItemSaoBang(bm, 200, blue, 250, 450, 0, 10));
+        bm.updateBullets();
+        assertEquals(1, bm.getBullets().size(), "Out-of-bounds ItemSaoBang must not spawn meteors");
+
+        bm.resetBullets();
+        bm.addBullet(new ItemTraiPha(bm, 200, blue, -150, 100, -10, 0));
+        bm.updateBullets();
+        assertEquals(1, bm.getBullets().size(), "Out-of-bounds ItemTraiPha must not spawn mortar children");
+
+        bm.resetBullets();
+        bm.addBullet(new ItemMuaDan(bm, 200, blue, -150, 100, 0, -5));
+        bm.updateBullets();
+        assertEquals(1, bm.getBullets().size(), "Out-of-bounds ItemMuaDan must not spawn rain children");
+
+        // Kiểm tra lại trong biên map vẫn sinh đủ đạn con bình thường
+        bm.resetBullets();
+        bm.addBullet(new ItemBomB52(bm, 600, blue, 250, 195, 0, 5));
+        bm.updateBullets();
+        assertEquals(2, bm.getBullets().size(), "In-bounds ItemBomB52 must spawn B52Bullet");
+
+        bm.resetBullets();
+        bm.addBullet(new ItemLaser(bm, 500, blue, 250, 195, 0, 5));
+        bm.updateBullets();
+        assertEquals(2, bm.getBullets().size(), "In-bounds ItemLaser must spawn ItemLaserDelay");
+
+        bm.resetBullets();
+        bm.addBullet(new ItemTraiPha(bm, 200, blue, 250, 195, 0, 5));
+        bm.updateBullets();
+        assertEquals(7, bm.getBullets().size(), "In-bounds ItemTraiPha must spawn 6 mortar children");
+
+        // B52Bullet nhắm vào điểm trống trên không (không còn đất/người) vẫn phải nổ và thoát, không lặp vô hạn
+        bm.resetBullets();
+        com.teamobi.mobiarmy2.fight.bullet.B52Bullet midAirB52 =
+                new com.teamobi.mobiarmy2.fight.bullet.B52Bullet(bm, 600, blue, 110, -222, new Point(250, 100));
+        bm.addBullet(midAirB52);
+        bm.updateBullets();
+        assertTrue(midAirB52.isCollected(), "B52Bullet targeting empty air must explode and terminate cleanly");
+        assertEquals(250, midAirB52.getX());
+        assertEquals(100, midAirB52.getY());
+
+        fm.abortGame();
+        flushLoop(fm);
+    }
+
+    @Test
+    void invalidBulletIdIsRejectedWithoutEmptyFireArmyPacket() throws Exception {
+        List<Message> sent = new ArrayList<>();
+        FightManager fm = createFight(sent);
+        Player blue = fm.getPlayers()[0];
+        blue.setDoubleShoot(true);
+
+        // Gunner (characterId=0) gửi sai bullId=49 (Magenta) -> phải bị chặn sớm, không đổi pha, không gửi FIRE_ARMY rỗng
+        fm.handlePlayerShoot(blue.getUser().getUserId(), (byte) 49, blue.getX(), blue.getY(),
+                (short) 45, (byte) 15, (byte) 0, (byte) 1);
+        flushLoop(fm);
+
+        assertEquals(FightPhase.PLAYER_ACTION, fm.getPhase(), "Invalid bullId must not transition phase to SHOT_IN_FLIGHT");
+        assertTrue(blue.isDoubleShoot(), "Invalid bullId must not consume doubleShoot");
+        assertTrue(sent.stream().noneMatch(m -> m.getCommand() == Cmd.FIRE_ARMY),
+                "Invalid bullId must not broadcast empty FIRE_ARMY");
+
+        // Đang bật item B52 (usedItemId=8) nhưng gửi bullId=0 (đạn thường) -> bị từ chối
+        blue.setUsedItemId((byte) 8);
+        fm.handlePlayerShoot(blue.getUser().getUserId(), (byte) 0, blue.getX(), blue.getY(),
+                (short) 45, (byte) 15, (byte) 0, (byte) 1);
+        flushLoop(fm);
+        assertEquals(FightPhase.PLAYER_ACTION, fm.getPhase());
+        assertTrue(sent.stream().noneMatch(m -> m.getCommand() == Cmd.FIRE_ARMY));
+
+        // Gửi đúng bullId=4 của B52 -> chấp nhận và bắn bình thường
+        blue.setDoubleShoot(false);
+        fm.handlePlayerShoot(blue.getUser().getUserId(), (byte) 4, blue.getX(), blue.getY(),
+                (short) 45, (byte) 15, (byte) 0, (byte) 1);
+        flushLoop(fm);
+        assertEquals(FightPhase.SHOT_IN_FLIGHT, fm.getPhase());
+        assertTrue(sent.stream().anyMatch(m -> m.getCommand() == Cmd.FIRE_ARMY),
+                "Valid item bullId=4 must broadcast FIRE_ARMY");
+
+        // Gọi trực tiếp createShoot với bullId không hợp lệ -> không broadcast FIRE_ARMY rỗng
+        sent.clear();
+        setField(fm, "phase", FightPhase.PLAYER_ACTION);
+        fm.createShoot(blue, (byte) 99, (short) 45, (byte) 15, (byte) 0, (byte) 1, false);
+        assertTrue(sent.stream().noneMatch(m -> m.getCommand() == Cmd.FIRE_ARMY),
+                "createShoot with 0 bullets must never broadcast empty FIRE_ARMY");
+
+        fm.abortGame();
+        flushLoop(fm);
+    }
+
+    @Test
+    void nonTurnPlayerLeavingDoesNotBroadcastRedundantNextTurn() throws Exception {
+        List<Message> sent = new ArrayList<>();
+        FightManager fm = createFight(sent);
+
+        // Tạo trận 2v2: blue0 (đang giữ lượt), red1, blue2, red3
+        Player blue2 = new Player(fm, 2, 140, 200, 1000, 1000, (short) 0, (byte) 0, true);
+        blue2.setUser(createUser(3));
+        blue2.setClanItems(new boolean[20]);
+
+        Player red3 = new Player(fm, 3, 340, 200, 1000, 1000, (short) 0, (byte) 0, false);
+        red3.setUser(createUser(4));
+        red3.setClanItems(new boolean[20]);
+
+        fm.getPlayers()[2] = blue2;
+        fm.getPlayers()[3] = red3;
+
+        // blue2 không phải người đang giữ lượt (đang là lượt của blue0) thoát giữa trận
+        fm.leaveGame(blue2.getUser().getUserId());
+        flushLoop(fm);
+
+        assertTrue(blue2.isDead(), "Leaving player must be marked dead");
+        assertTrue(sent.stream().anyMatch(m -> m.getCommand() == Cmd.CHAT_TO_BOARD),
+                "Leaving player should still broadcast escaped-game chat");
+        assertTrue(sent.stream().noneMatch(m -> m.getCommand() == Cmd.NEXT_TURN),
+                "Non-turn player leaving must not send redundant NEXT_TURN that resets active player's timer");
+        assertEquals(FightPhase.PLAYER_ACTION, fm.getPhase());
+        assertEquals(0, fm.getPlayerTurn().getIndex());
+
+        fm.abortGame();
+        flushLoop(fm);
+    }
+
+    @Test
     void extraBagSlotContainingItemZeroHpDeductsBagItem() {
         User u = createUser(1);
         byte[] fightItems = u.getFightItems();
@@ -345,6 +488,7 @@ class BattleItemBugFixesTest {
         u.setPoints(new int[10]);
         u.setAddedPoints(new short[10][5]);
         u.setFightItems(new byte[36]);
+        u.setMission(new int[20]);
         return u;
     }
 

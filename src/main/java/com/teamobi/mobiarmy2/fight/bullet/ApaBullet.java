@@ -23,6 +23,7 @@ public class ApaBullet extends Bullet {
     public void update() {
         super.update();
 
+        // Chủ đích không chặn !isCollected: cho phép đạn mẹ và đạn con có thể tách & nổ cùng lúc đúng frame force2
         if (frame == force2) {
             int lastX = trajectory.getLast().getX();
             int lastY = trajectory.getLast().getY();

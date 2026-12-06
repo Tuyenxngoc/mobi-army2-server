@@ -2,6 +2,7 @@ package com.teamobi.mobiarmy2.fight.bullet;
 
 import com.teamobi.mobiarmy2.fight.Bullet;
 import com.teamobi.mobiarmy2.fight.BulletManager;
+import com.teamobi.mobiarmy2.fight.FightMapManager;
 import com.teamobi.mobiarmy2.fight.Player;
 
 public class ItemTraiPha extends Bullet {
@@ -18,12 +19,15 @@ public class ItemTraiPha extends Bullet {
     public void update() {
         super.update();
         if (isCollected) {
-            bulletManager.addBullet(new Bullet(bulletManager, (byte) 12, baseDamage, player, x - 8, y - 493, -1, 2, 0, 100));
-            bulletManager.addBullet(new Bullet(bulletManager, (byte) 12, baseDamage, player, x + 12, y - 496, 0, 1, 0, 100));
-            bulletManager.addBullet(new Bullet(bulletManager, (byte) 12, baseDamage, player, x - 19, y - 505, -2, 1, 0, 100));
-            bulletManager.addBullet(new Bullet(bulletManager, (byte) 12, baseDamage, player, x + 18, y - 505, 1, 1, 0, 100));
-            bulletManager.addBullet(new Bullet(bulletManager, (byte) 12, baseDamage, player, x + 20, y - 512, 2, 0, 0, 100));
-            bulletManager.addBullet(new Bullet(bulletManager, (byte) 12, baseDamage, player, x - 20, y - 512, -3, 0, 0, 100));
+            FightMapManager map = bulletManager.getFightMapManager();
+            if (!isOutOfBounds(bullId, x, y, map.getWidth(), map.getHeight())) {
+                bulletManager.addBullet(new Bullet(bulletManager, (byte) 12, baseDamage, player, x - 8, y - 493, -1, 2, 0, 100));
+                bulletManager.addBullet(new Bullet(bulletManager, (byte) 12, baseDamage, player, x + 12, y - 496, 0, 1, 0, 100));
+                bulletManager.addBullet(new Bullet(bulletManager, (byte) 12, baseDamage, player, x - 19, y - 505, -2, 1, 0, 100));
+                bulletManager.addBullet(new Bullet(bulletManager, (byte) 12, baseDamage, player, x + 18, y - 505, 1, 1, 0, 100));
+                bulletManager.addBullet(new Bullet(bulletManager, (byte) 12, baseDamage, player, x + 20, y - 512, 2, 0, 0, 100));
+                bulletManager.addBullet(new Bullet(bulletManager, (byte) 12, baseDamage, player, x - 20, y - 512, -3, 0, 0, 100));
+            }
         }
     }
 }

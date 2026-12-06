@@ -2,6 +2,7 @@ package com.teamobi.mobiarmy2.fight.bullet;
 
 import com.teamobi.mobiarmy2.fight.Bullet;
 import com.teamobi.mobiarmy2.fight.BulletManager;
+import com.teamobi.mobiarmy2.fight.FightMapManager;
 import com.teamobi.mobiarmy2.fight.Player;
 
 public class ItemLaser extends Bullet {
@@ -18,7 +19,10 @@ public class ItemLaser extends Bullet {
     public void update() {
         super.update();
         if (isCollected) {
-            bulletManager.addBullet(new ItemLaserDelay(bulletManager, baseDamage, player, x, y));
+            FightMapManager map = bulletManager.getFightMapManager();
+            if (!isOutOfBounds(bullId, x, y, map.getWidth(), map.getHeight())) {
+                bulletManager.addBullet(new ItemLaserDelay(bulletManager, baseDamage, player, x, y));
+            }
         }
     }
 }

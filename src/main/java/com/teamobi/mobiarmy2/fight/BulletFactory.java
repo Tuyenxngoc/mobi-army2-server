@@ -34,6 +34,52 @@ public class BulletFactory {
         };
     }
 
+    /**
+     * Bullet id corresponding to a battle item id that fires a special projectile.
+     *
+     * @return the bullet id, or -1 if the item does not replace the player's shot
+     */
+    public static int getItemBulletId(int usedItemId) {
+        return switch (usedItemId) {
+            case 1 -> 5;   // Item bay (Teleport)
+            case 6 -> 6;   // Item bom phá đất
+            case 7 -> 7;   // Item lựu đạn
+            case 8 -> 4;   // Item bom hủy diệt (B52)
+            case 9 -> 8;   // Item tổ nhện
+            case 11 -> 16; // Item trái phá
+            case 16 -> 14; // Item laser
+            case 17 -> 13; // Item vòi rồng
+            case 18 -> 22; // Item chuột gắn bom
+            case 19 -> 26; // Item tên lửa
+            case 20 -> 25; // Item đạn xuyên đất
+            case 21 -> 23; // Item sao băng
+            case 22 -> 28; // Item mưa đạn
+            case 23 -> 30; // Item khoan đất
+            case 24 -> 50; // Item tự sát
+            case 25 -> 51; // Item bom mù
+            case 26 -> 52; // Item khoan đất 2
+            case 28 -> 54; // Item đóng băng
+            case 29 -> 55; // Item khói độc
+            case 30 -> 56; // Item tổ nhện 2
+            case 31 -> 57; // Item bom hẹn giờ
+            default -> -1;
+        };
+    }
+
+    /**
+     * Validates that {@code bullId} is the exact bullet expected for {@code player} in its current turn state
+     * (either the active shooting item's bullet, or the character's default bullet if no shooting item is active).
+     */
+    public static boolean isValidPlayerBullet(Player player, byte bullId) {
+        if (player == null) {
+            return false;
+        }
+        int expected = player.getUsedItemId() > 0
+                ? getItemBulletId(player.getUsedItemId())
+                : getDefaultBulletId(player.getCharacterId());
+        return expected >= 0 && bullId == expected;
+    }
+
     public static int[] getInitTrajectory(Player pl, int angle, int force, int radius) {
         int cos = Utils.cos(angle);
         int sin = Utils.sin(angle);
@@ -114,7 +160,9 @@ public class BulletFactory {
                     if (pl.getUsedItemId() != 8) {
                         return bullets;
                     }
-                    pl.getUser().updateMission(5, 1);
+                    if (pl.getUser() != null) {
+                        pl.getUser().updateMission(5, 1);
+                    }
                     bullets.add(new ItemBomB52(bulletManager, 600, pl, x, y, vx, vy));
                 }
 

@@ -302,15 +302,14 @@ public class FightManager implements IFightManager {
             sendChatToBoard(userId, GameString.ESCAPED_GAME);
 
             // Chuyển lượt ngay nếu người thoát đang giữ lượt (chưa bắn), hoặc phe của họ vừa hết người
-            // Đang ở SHOT_IN_FLIGHT thì để hẹn giờ chờ đạn kết thúc lượt, tránh cắt ngang animation
+            // Đang ở SHOT_IN_FLIGHT thì để hẹn giờ chờ đạn kết thúc lượt, tránh cắt ngang animation.
+            // Không gửi NEXT_TURN khi người thoát không giữ lượt (client đã xử lý SOMEONE_LEAVEBOARD và giữ nguyên timer/lượt hiện tại).
             if (phase != FightPhase.SHOT_IN_FLIGHT
                     && ((index == getCurrentTurn() && phase == FightPhase.PLAYER_ACTION) || getMatchResult() != null)) {
                 if (index == getCurrentTurn() && phase == FightPhase.PLAYER_ACTION) {
                     hasActionInTurn = true;
                 }
                 doNextTurn();
-            } else if (phase != FightPhase.SHOT_IN_FLIGHT) {
-                sendNextTurnMessage(isBossTurn ? bossTurn : playerTurn);
             }
         }));
     }
@@ -320,6 +319,13 @@ public class FightManager implements IFightManager {
         fightLoop.submit(wrap(() -> {
             Player player = acceptTurnCommand(userId, FightPhase.PLAYER_ACTION);
             if (player == null) {
+                return;
+            }
+
+            // Chặn sớm bullId không khớp nhân vật/item trước khi chuyển pha hay broadcast FIRE_ARMY rỗng
+            if (!BulletFactory.isValidPlayerBullet(player, bullId)) {
+                log.warn("Rejected invalid shot: userId={}, characterId={}, usedItemId={}, bullId={}",
+                        userId, player.getCharacterId(), player.getUsedItemId(), bullId);
                 return;
             }
 
@@ -629,7 +635,7 @@ public class FightManager implements IFightManager {
             ds.writeInt(userId);
             ds.writeUTF(message);
             ds.flush();
-            fightWait.sendToTeam(ms);
+            broadcastToTeam(ms);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -1990,6 +1996,15 @@ public class FightManager implements IFightManager {
         int yS = player.getY();
 
         bulletManager.addShoot(player, bullId, angle, force, force2, numShoot);
+        if (bulletManager.getBullets().isEmpty()) {
+            log.warn("createShoot produced 0 bullets: index={}, characterId={}, usedItemId={}, bullId={}",
+                    player.getIndex(), player.getCharacterId(), player.getUsedItemId(), bullId);
+            bulletManager.resetBullets();
+            if (isNextTurn) {
+                doNextTurn();
+            }
+            return;
+        }
         bulletManager.updateBullets();
 
         // Gửi ms những người chơi may mắn

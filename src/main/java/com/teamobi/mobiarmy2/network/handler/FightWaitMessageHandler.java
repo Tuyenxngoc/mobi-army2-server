@@ -136,7 +136,7 @@ public class FightWaitMessageHandler extends BaseMessageHandler {
             fw().findPlayer(us().getUserId());
         } else {
             int userId = dis.readInt();
-            fw().inviteToRoom(userId);
+            fw().inviteToRoom(us().getUserId(), userId);
         }
     }
 
