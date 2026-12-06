@@ -1,6 +1,7 @@
 package com.teamobi.mobiarmy2.dao;
 
 import com.teamobi.mobiarmy2.entity.ClanItemShop;
+import com.teamobi.mobiarmy2.server.CacheManager;
 import com.teamobi.mobiarmy2.server.ClanItemManager;
 import com.teamobi.mobiarmy2.server.HikariCPManager;
 
@@ -21,6 +22,7 @@ public class ClanShopDAO {
              Statement statement = connection.createStatement()) {
             try (ResultSet resultSet = statement.executeQuery("SELECT clan_shop_id, level, name, time, on_sale, xu, luong FROM `clan_shops`")) {
                 ClanItemManager.CLAN_ITEM_MAP.clear();
+                CacheManager.cachedClanItemShop = null;
 
                 while (resultSet.next()) {
                     ClanItemShop item = new ClanItemShop();

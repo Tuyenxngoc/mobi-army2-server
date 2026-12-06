@@ -43,13 +43,16 @@ public class ClanDAO {
         return 0;
     }
 
-    public Byte getMembersOfClan(short clanId) {
+    public record ClanPurchaseSnapshot(int level, int xu, int luong, ClanItemJson[] items) {
+    }
+
+    public Integer getMembersOfClan(short clanId) {
         try (Connection connection = hikariCPManager.getConnection();
              PreparedStatement statement = connection.prepareStatement("SELECT COUNT(*) AS member_count FROM clan_members cm WHERE cm.clan_id = ?")) {
             statement.setShort(1, clanId);
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (resultSet.next()) {
-                    return resultSet.getByte("member_count");
+                    return resultSet.getInt("member_count");
                 }
             }
         } catch (SQLException e) {
@@ -196,6 +199,73 @@ public class ClanDAO {
         }
     }
 
+    public void recordClanPurchaseLog(Connection connection, String txtContribute, int userId) throws SQLException {
+        // language=SQL
+        String sql = "UPDATE `clan_members` SET " +
+                "`contribute_time` = ?, " +
+                "`contribute_text` = ? " +
+                "WHERE `user_id` = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, LocalDateTime.now());
+            statement.setString(2, txtContribute);
+            statement.setInt(3, userId);
+            statement.executeUpdate();
+        }
+    }
+
+    public ClanPurchaseSnapshot getClanPurchaseSnapshotForUpdate(Connection connection, short clanId) throws SQLException {
+        // language=SQL
+        String sql = "SELECT level, xu, luong, item FROM clans WHERE clan_id = ? FOR UPDATE";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setShort(1, clanId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (resultSet.next()) {
+                    ClanItemJson[] items = parseClanItems(resultSet.getString("item"));
+                    return new ClanPurchaseSnapshot(
+                            resultSet.getInt("level"),
+                            resultSet.getInt("xu"),
+                            resultSet.getInt("luong"),
+                            items
+                    );
+                }
+            }
+        }
+        return null;
+    }
+
+    public int[] getClanMoney(short clanId) {
+        try (Connection connection = hikariCPManager.getConnection();
+             PreparedStatement statement = connection.prepareStatement("SELECT xu, luong FROM clans WHERE clan_id = ?")) {
+            statement.setShort(1, clanId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (resultSet.next()) {
+                    return new int[]{resultSet.getInt("xu"), resultSet.getInt("luong")};
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return new int[]{0, 0};
+    }
+
+    public void updateClanItems(Connection connection, short clanId, ClanItemJson[] items) throws SQLException {
+        // language=SQL
+        String sql = "UPDATE clans SET item = ? WHERE clan_id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, GsonUtil.getInstance().toJson(items));
+            statement.setShort(2, clanId);
+            statement.executeUpdate();
+        }
+    }
+
+    private ClanItemJson[] parseClanItems(String json) {
+        if (json == null || json.isBlank()) {
+            return new ClanItemJson[0];
+        }
+        ClanItemJson[] parsed = GsonUtil.getInstance().fromJson(json, ClanItemJson[].class);
+        return parsed != null ? parsed : new ClanItemJson[0];
+    }
+
     public ClanInfoDTO getClanInfo(short clanId) {
         try (Connection connection = hikariCPManager.getConnection();
              PreparedStatement statement = connection.prepareStatement(
@@ -240,11 +310,11 @@ public class ClanDAO {
                     String formattedDate = Utils.formatLocalDateTime(createdDate.toLocalDateTime());
                     clanInfoDTO.setCreatedDate(formattedDate);
 
-                    ClanItemJson[] clanItemJsonArray = GsonUtil.getInstance().fromJson(resultSet.getString("item"), ClanItemJson[].class);
+                    ClanItemJson[] clanItemJsonArray = parseClanItems(resultSet.getString("item"));
                     LocalDateTime currentDate = LocalDateTime.now();
 
                     List<ClanItemDTO> filteredItems = Arrays.stream(clanItemJsonArray)
-                            .filter(item -> !item.getTime().isBefore(currentDate))
+                            .filter(item -> item != null && item.getTime() != null && !item.getTime().isBefore(currentDate))
                             .map(item -> {
                                 ClanItemShop clanItemShop = ClanItemManager.getItemClanById(item.getId());
                                 if (clanItemShop != null) {
@@ -296,10 +366,11 @@ public class ClanDAO {
                     clanMemDTO.setUserId(resultSet.getInt("user_id"));
 
                     byte rights = resultSet.getByte("rights");
+                    int globalIndex = (page * 10) + index;
                     switch (rights) {
                         case 2 -> clanMemDTO.setUsername(resultSet.getString("username") + " (Đội trưởng)");
                         case 1 ->
-                                clanMemDTO.setUsername(resultSet.getString("username") + " (Đội phó %d)".formatted(index));
+                                clanMemDTO.setUsername(resultSet.getString("username") + " (Đội phó %d)".formatted(Math.max(1, globalIndex)));
                         default -> clanMemDTO.setUsername(resultSet.getString("username"));
                     }
                     clanMemDTO.setPoint(resultSet.getInt("clan_point"));
@@ -325,19 +396,22 @@ public class ClanDAO {
                     clanMemDTO.setDataEquip(EquipmentManager.getEquipmentIndexes(equipmentChests, data, clanMemDTO.getActiveCharacter()));
 
                     short contributeCount = resultSet.getShort("contribute_count");
-                    if (contributeCount > 0) {
+                    Timestamp contributeTimestamp = resultSet.getTimestamp("contribute_time");
+                    String contributionText = resultSet.getString("contribute_text");
+                    if (contributeTimestamp != null && !Utils.isNullOrEmpty(contributionText)) {
                         LocalDateTime currentTime = LocalDateTime.now();
-                        LocalDateTime contributionTime = resultSet.getTimestamp("contribute_time").toLocalDateTime();
-                        String contributionText = resultSet.getString("contribute_text");
-                        int xuContribution = resultSet.getInt("xu");
-                        int luongContribution = resultSet.getInt("luong");
-
+                        LocalDateTime contributionTime = contributeTimestamp.toLocalDateTime();
                         String formattedTime = Utils.getStringTimeBySecond(Duration.between(currentTime, contributionTime).getSeconds());
-
                         clanMemDTO.setContributeText(String.format("%s %s trước", contributionText, formattedTime));
-                        clanMemDTO.setContributeCount("%d lần: %s xu và %s lượng".formatted(contributeCount, Utils.getStringNumber(xuContribution), Utils.getStringNumber(luongContribution)));
                     } else {
                         clanMemDTO.setContributeText("Chưa đóng góp");
+                    }
+
+                    if (contributeCount > 0) {
+                        int xuContribution = resultSet.getInt("xu");
+                        int luongContribution = resultSet.getInt("luong");
+                        clanMemDTO.setContributeCount("%d lần: %s xu và %s lượng".formatted(contributeCount, Utils.getStringNumber(xuContribution), Utils.getStringNumber(luongContribution)));
+                    } else {
                         clanMemDTO.setContributeCount("");
                     }
 
@@ -357,14 +431,14 @@ public class ClanDAO {
             statement.setShort(1, clanId);
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (resultSet.next()) {
-                    return GsonUtil.getInstance().fromJson(resultSet.getString("item"), ClanItemJson[].class);
+                    return parseClanItems(resultSet.getString("item"));
                 }
             }
         } catch (SQLException e) {
             e.printStackTrace();
         }
 
-        return null;
+        return new ClanItemJson[0];
     }
 
     public void updateClanItems(short clanId, ClanItemJson[] items) {
@@ -401,7 +475,7 @@ public class ClanDAO {
                              "ORDER BY c.xp DESC " +
                              "LIMIT 10 OFFSET ?")
         ) {
-            statement.setByte(1, page);
+            statement.setInt(1, page * 10);
 
             try (ResultSet resultSet = statement.executeQuery()) {
                 while (resultSet.next()) {
@@ -454,9 +528,9 @@ public class ClanDAO {
         hikariCPManager.update(sql, cup, clanId, userId);
     }
 
-    public void updateClanMemberPoints(int userId, int point) {
+    public void updateClanMemberPoints(short clanId, int userId, int point) {
         // language=SQL
-        String sql = "UPDATE clan_members SET clan_point = clan_point + ? WHERE user_id = ?";
-        hikariCPManager.update(sql, point, userId);
+        String sql = "UPDATE clan_members SET clan_point = clan_point + ? WHERE clan_id = ? AND user_id = ?";
+        hikariCPManager.update(sql, point, clanId, userId);
     }
 }

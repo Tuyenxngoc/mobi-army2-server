@@ -152,6 +152,10 @@ public class FightManager implements IFightManager {
             boolean bossRoom = snapshot.isBossRoom();
             byte numPlayers = snapshot.numPlayers();
 
+            // Cache danh sách item clan theo clanId để tránh query DB lặp lại nhiều lần
+            Map<Short, boolean[]> clanItemsCache = new HashMap<>();
+            boolean[] emptyClanItems = new boolean[ClanItemManager.getClanItemArraySize()];
+
             for (byte i = 0; i < MAX_USER_FIGHT; i++) {
                 User user = snapshot.userAt(i);
                 if (user == null) {
@@ -159,18 +163,15 @@ public class FightManager implements IFightManager {
                 }
 
                 // Lấy danh sách items của clan
-                boolean[] clanItems;
-                if (user.hasClan()) {
-                    clanItems = clanService.getClanItems(user.getClanId());
-                } else {
-                    clanItems = new boolean[ClanItemManager.CLAN_ITEM_MAP.size()];
-                }
+                boolean[] clanItems = user.hasClan()
+                        ? clanItemsCache.computeIfAbsent(user.getClanId(), clanService::getClanItems)
+                        : emptyClanItems;
 
                 byte teamPointsPercentBonus = 0; // Phần trăm bonus điểm đồng đội từ clan items, nếu có
-                if (clanItems[2]) {
+                if (clanItems.length > 2 && clanItems[2]) {
                     teamPointsPercentBonus += 5;
                 }
-                if (clanItems[9]) {
+                if (clanItems.length > 9 && clanItems[9]) {
                     teamPointsPercentBonus += 10;
                 }
 
@@ -225,13 +226,10 @@ public class FightManager implements IFightManager {
                 // Lấy ra chỉ số
                 int[] abilities = user.calculateCharacterAbilities(teamPoints);
 
-                // Lấy danh sách items của clan
-                boolean[] clanItems;
-                if (user.hasClan()) {
-                    clanItems = clanService.getClanItems(user.getClanId());
-                } else {
-                    clanItems = new boolean[ClanItemManager.CLAN_ITEM_MAP.size()];
-                }
+                // Lấy danh sách items của clan (từ cache đã tải ở vòng lặp trên)
+                boolean[] clanItems = user.hasClan()
+                        ? clanItemsCache.getOrDefault(user.getClanId(), emptyClanItems)
+                        : emptyClanItems;
 
                 // Xóa túi đựng item nếu sử dụng
                 byte[] items = snapshot.itemsAt(i);
@@ -1818,7 +1816,9 @@ public class FightManager implements IFightManager {
 
                     // Cộng xp và cup cho clan
                     if (user.hasClan()) {
-                        clanService.updateXp(user.getClanId(), user.getUserId(), player.getAllXpUp() / 100);
+                        int totalMatchXp = player.getAllXpUp() + (winStatus == 1 && isBossRoom() ? 10 : 0);
+                        int clanXp = totalMatchXp > 0 ? Math.max(1, totalMatchXp / 10) : 0;
+                        clanService.updateXp(user.getClanId(), user.getUserId(), clanXp);
                         clanService.updateCup(user.getClanId(), user.getUserId(), player.getAllCupUp());
                     }
                 }

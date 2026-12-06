@@ -115,7 +115,7 @@ public class Player {
         this.height = 24;
 
         this.items = new byte[8];
-        this.clanItems = new boolean[ClanItemManager.CLAN_ITEM_MAP.size()];
+        this.clanItems = new boolean[ClanItemManager.getClanItemArraySize()];
         this.usedItemId = -1;
         this.xpExist = 0;
 
@@ -156,37 +156,41 @@ public class Player {
         this.hp = maxHp;
     }
 
+    private boolean hasClanItem(int index) {
+        return clanItems != null && index >= 0 && index < clanItems.length && clanItems[index];
+    }
+
     private void applyClanBonuses() {
-        if (clanItems[1]) { // 5% may mắn
+        if (hasClanItem(1)) { // 5% may mắn
             luck = Utils.calculatePercentBonus(luck, 5);
         }
-        if (clanItems[3]) { // 5% phòng thủ
+        if (hasClanItem(3)) { // 5% phòng thủ
             defense = Utils.calculatePercentBonus(defense, 5);
         }
-        if (clanItems[5]) { // 5% HP
+        if (hasClanItem(5)) { // 5% HP
             maxHp = Utils.calculatePercentBonus(maxHp, 5);
         }
-        if (clanItems[6]) { // 5% sức mạnh
+        if (hasClanItem(6)) { // 5% sức mạnh
             damagePercent = Utils.calculatePercentBonus(damagePercent, 5);
         }
-        if (clanItems[8]) { // 10% may mắn
+        if (hasClanItem(8)) { // 10% may mắn
             luck = Utils.calculatePercentBonus(luck, 10);
         }
-        if (clanItems[10]) { // 10% phòng thủ
+        if (hasClanItem(10)) { // 10% phòng thủ
             defense = Utils.calculatePercentBonus(defense, 10);
         }
-        if (clanItems[12]) { // 10% HP
+        if (hasClanItem(12)) { // 10% HP
             maxHp = Utils.calculatePercentBonus(maxHp, 10);
         }
-        if (clanItems[13]) { // 10% sức mạnh
+        if (hasClanItem(13)) { // 10% sức mạnh
             damagePercent = Utils.calculatePercentBonus(damagePercent, 10);
         }
-        if (clanItems[14]) { // 30% phòng thủ cho Canon và AK
-            if (characterId == 1 || characterId == 5) {
+        if (hasClanItem(14)) { // 30% phòng thủ cho Canon (0) và AK (1)
+            if (characterId == 0 || characterId == 1) {
                 defense = Utils.calculatePercentBonus(defense, 30);
             }
         }
-        if (clanItems[15]) { // 15% sức mạnh cho King Kong và Proton
+        if (hasClanItem(15)) { // 15% sức mạnh cho King Kong (3) và Proton (2)
             if (characterId == 2 || characterId == 3) {
                 damagePercent = Utils.calculatePercentBonus(damagePercent, 15);
             }
@@ -263,10 +267,10 @@ public class Player {
             fm.giveXpToTeammates(isTeamBlue, teamXp, this);
         }
 
-        if (clanItems[0]) {
+        if (hasClanItem(0)) {
             addXP *= 2;
         }
-        if (clanItems[7]) {
+        if (hasClanItem(7)) {
             addXP *= 3;
         }
         isUpdateXP = true;
@@ -434,10 +438,10 @@ public class Player {
 
         // Tăng sát thương từ item clan khi sử dụng tuyệt chiêu Pow
         if (shooter.isUsePow()) {
-            if (shooter.clanItems[4]) {
+            if (shooter.hasClanItem(4)) {
                 damage = Utils.calculatePercentBonus(damage, 5); // +5% damage
             }
-            if (shooter.clanItems[11]) {
+            if (shooter.hasClanItem(11)) {
                 damage = Utils.calculatePercentBonus(damage, 10); // +10% damage
             }
         }

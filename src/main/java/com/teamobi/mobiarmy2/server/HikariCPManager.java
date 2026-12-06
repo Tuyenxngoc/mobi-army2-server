@@ -22,6 +22,10 @@ public class HikariCPManager {
     private final HikariCPConfig config;
     private HikariDataSource dataSource;
 
+    protected HikariCPManager() {
+        this.config = null;
+    }
+
     public HikariCPManager(HikariCPConfig config) {
         this.config = config;
         initDataSource();

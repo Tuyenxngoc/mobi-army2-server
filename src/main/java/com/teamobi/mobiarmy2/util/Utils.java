@@ -55,6 +55,9 @@ public class Utils {
     }
 
     public static String getStringNumber(float num) {
+        if (num < 0) {
+            return "-" + getStringNumber(-num);
+        }
         NumberFormat format = NumberFormat.getNumberInstance();
         format.setMaximumFractionDigits(1);
         format.setMinimumFractionDigits(0);

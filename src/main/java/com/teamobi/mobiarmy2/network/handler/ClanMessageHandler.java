@@ -14,6 +14,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.List;
+import java.util.stream.Collectors;
 
 public class ClanMessageHandler extends BaseMessageHandler {
     private static final int MIN_XU_CONTRIBUTE_CLAN = 1000;
@@ -52,21 +53,33 @@ public class ClanMessageHandler extends BaseMessageHandler {
             }
 
             if (clanService.contributeToClan(us(), quantity, true)) {
+                sendUpdateClanMoney(us().getClanId());
                 messageSender.sendServerMessage(us(), GameString.CONTRIBUTION_SUCCESS);
             } else {
                 messageSender.sendServerMessage(us(), GameString.SERVER_ERROR);
             }
-        } else {
+        } else if (type == 1) {
             if (quantity > us().getLuong()) {
                 return;
             }
 
             if (clanService.contributeToClan(us(), quantity, false)) {
+                sendUpdateClanMoney(us().getClanId());
                 messageSender.sendServerMessage(us(), GameString.CONTRIBUTION_SUCCESS);
             } else {
                 messageSender.sendServerMessage(us(), GameString.SERVER_ERROR);
             }
         }
+    }
+
+    private void sendUpdateClanMoney(short clanId) throws IOException {
+        int[] money = clanService.getClanMoney(clanId);
+        Message ms = new Message(Cmd.UPDATE_CLANMONEY);
+        DataOutputStream ds = ms.writer();
+        ds.writeInt(money[0]);
+        ds.writeInt(money[1]);
+        ds.flush();
+        sendMessage(ms);
     }
 
     public void handlePurchaseClanItem(Message ms) throws IOException {
@@ -78,7 +91,7 @@ public class ClanMessageHandler extends BaseMessageHandler {
         byte type = dis.readByte();
         if (type == 0) {
             sendClanShop();
-        } else {
+        } else if (type == 1) {
             byte unit = dis.readByte();
             byte itemId = dis.readByte();
             buyClanShop(unit, itemId);
@@ -92,34 +105,32 @@ public class ClanMessageHandler extends BaseMessageHandler {
             return;
         }
 
-        if (!clanService.canUnlockClanItem(us().getClanId(), clanItemShop)) {
-            messageSender.sendServerMessage(us(), GameString.CLAN_LEVEL_INSUFFICIENT);
-            return;
-        }
-
-        if (unit == 0) {//Xu
+        boolean isBuyXu;
+        if (unit == 0) { // Xu
             if (clanItemShop.getXu() < 0) {
                 return;
             }
-            if (!clanService.hasEnoughFundsForClanItem(us().getClanId(), clanItemShop, true)) {
-                messageSender.sendServerMessage(us(), GameString.CLAN_NOT_ENOUGH_XU);
-                return;
-            }
-
-            clanService.purchaseClanItem(us().getClanId(), us().getUserId(), clanItemShop, true);
-        } else {//Luong
+            isBuyXu = true;
+        } else if (unit == 1) { // Lượng
             if (clanItemShop.getLuong() < 0) {
                 return;
             }
-
-            if (!clanService.hasEnoughFundsForClanItem(us().getClanId(), clanItemShop, false)) {
-                messageSender.sendServerMessage(us(), GameString.CLAN_NOT_ENOUGH_LUONG);
-                return;
-            }
-
-            clanService.purchaseClanItem(us().getClanId(), us().getUserId(), clanItemShop, false);
+            isBuyXu = false;
+        } else {
+            return;
         }
-        messageSender.sendServerMessage(us(), GameString.PURCHASE_SUCCESS);
+
+        ClanService.PurchaseClanItemResult result = clanService.purchaseClanItem(
+                us().getClanId(), us().getUserId(), clanItemShop, isBuyXu
+        );
+        switch (result) {
+            case SUCCESS -> messageSender.sendServerMessage(us(), GameString.PURCHASE_SUCCESS);
+            case CLAN_NOT_FOUND -> messageSender.sendServerMessage(us(), GameString.CLAN_NOT_FOUND);
+            case LEVEL_INSUFFICIENT -> messageSender.sendServerMessage(us(), GameString.CLAN_LEVEL_INSUFFICIENT);
+            case NOT_ENOUGH_XU -> messageSender.sendServerMessage(us(), GameString.CLAN_NOT_ENOUGH_XU);
+            case NOT_ENOUGH_LUONG -> messageSender.sendServerMessage(us(), GameString.CLAN_NOT_ENOUGH_LUONG);
+            case ERROR -> messageSender.sendServerMessage(us(), GameString.SERVER_ERROR);
+        }
     }
 
     private void sendClanShop() throws IOException {
@@ -129,10 +140,14 @@ public class ClanMessageHandler extends BaseMessageHandler {
             return;
         }
 
+        List<ClanItemShop> onSaleItems = ClanItemManager.CLAN_ITEM_MAP.values().stream()
+                .filter(item -> item != null && item.getOnSale() == 1)
+                .collect(Collectors.toList());
+
         ms = new Message(Cmd.SHOP_BIETDOI);
         DataOutputStream ds = ms.writer();
-        ds.writeByte(ClanItemManager.CLAN_ITEM_MAP.size());
-        for (ClanItemShop clanItemShop : ClanItemManager.CLAN_ITEM_MAP.values()) {
+        ds.writeByte(onSaleItems.size());
+        for (ClanItemShop clanItemShop : onSaleItems) {
             ds.writeByte(clanItemShop.getId());
             ds.writeUTF(clanItemShop.getName());
             ds.writeInt(clanItemShop.getXu());
@@ -160,7 +175,7 @@ public class ClanMessageHandler extends BaseMessageHandler {
         for (int i = 0; i < topClan.size(); i++) {
             ClanDTO clan = topClan.get(i);
             ds.writeShort(clan.getClanId());
-            ds.writeUTF(String.format("#%d: %s", i + 1, clan.getName()));
+            ds.writeUTF(String.format("#%d: %s", page * 10 + i + 1, clan.getName()));
             ds.writeByte(clan.getMemberCount());
             ds.writeByte(clan.getMaxMemberCount());
             ds.writeUTF(clan.getMasterName());
