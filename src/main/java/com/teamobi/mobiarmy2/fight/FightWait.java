@@ -30,6 +30,11 @@ public class FightWait {
     public static final byte[] CONTINUOUS_MAPS = {30, 31, 32, 33, 34, 35, 36, 37, 38, 39};
     public static final int GAME_END_WAIT_TIME_MS = 3000;
     public static final int PLAYER_JOIN_WAIT_TIME_MS = 3000;
+    public static final byte RANDOM_MAP_ID = 27;
+    private static final Set<Byte> RANDOM_MAP_EXCLUDED = Set.of(
+            RANDOM_MAP_ID, (byte) 30, (byte) 31, (byte) 32, (byte) 33,
+            (byte) 34, (byte) 35, (byte) 36, (byte) 37, (byte) 38, (byte) 39
+    );
 
     @Getter
     private final IFightManager fightManager;
@@ -59,6 +64,7 @@ public class FightWait {
     private String name;
     @Getter
     private byte mapId;
+    private byte randomMapId = -1;
     private int bossIndex;
     private byte continuousLevel;
     private long endTime;
@@ -119,6 +125,7 @@ public class FightWait {
             continuousLevel = 0;
             mapId = CONTINUOUS_MAPS[continuousLevel];
         }
+        randomMapId = -1;
         countdownTimer.stop();
         giftBoxService.stopGiftEvent();
         if (wasStarted) {
@@ -244,7 +251,46 @@ public class FightWait {
         }
     }
 
+    private byte rollRandomMap() {
+        return MapManager.randomMap(RANDOM_MAP_EXCLUDED);
+    }
+
+    public synchronized byte getEffectiveMapId() {
+        if (mapId == RANDOM_MAP_ID) {
+            if (randomMapId < 0) {
+                randomMapId = rollRandomMap();
+            }
+            return randomMapId >= 0 ? randomMapId : mapId;
+        }
+        return mapId;
+    }
+
+    private void sendRandomMap(User us, byte resolvedMapId) {
+        if (resolvedMapId < 0) {
+            return;
+        }
+        try {
+            Message ms = new Message(Cmd.TRAINING_MAP);
+            DataOutputStream ds = ms.writer();
+            ds.writeByte(resolvedMapId);
+            ds.flush();
+            if (us == null) {
+                sendToTeam(ms);
+            } else {
+                messageSender.sendTo(us, ms);
+            }
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
     private void sendUpdateMap(User us) {
+        if (mapId == RANDOM_MAP_ID) {
+            byte resolved = getEffectiveMapId();
+            if (resolved != RANDOM_MAP_ID) {
+                sendRandomMap(us, resolved);
+            }
+        }
         try {
             Message ms = new Message(Cmd.MAP_SELECT);
             DataOutputStream ds = ms.writer();
@@ -321,7 +367,7 @@ public class FightWait {
         return new MatchStartSnapshot(
                 matchId,
                 room.getType(),
-                mapId,
+                getEffectiveMapId(),
                 money,
                 numPlayers,
                 isContinuous(),
@@ -378,6 +424,10 @@ public class FightWait {
             if (!winners.isEmpty()) {
                 giftBoxService.prepareGiftBoxOpening(winners, freeGiftBoxCount);
             }
+        }
+
+        if (mapId == RANDOM_MAP_ID) {
+            randomMapId = rollRandomMap();
         }
 
         for (User user : users) {
@@ -876,20 +926,11 @@ public class FightWait {
         }
 
         mapId = mapIdSet;
-        if (mapId == 27) {
-            byte mapRandom = MapManager.randomMap(Set.of(
-                    (byte) 27, (byte) 30, (byte) 31, (byte) 32, (byte) 33,
-                    (byte) 34, (byte) 35, (byte) 36, (byte) 37, (byte) 38, (byte) 39
-            ));
-            try {
-                Message ms = new Message(Cmd.TRAINING_MAP);
-                DataOutputStream ds = ms.writer();
-                ds.writeByte(mapRandom);
-                ds.flush();
-                sendToTeam(ms);
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
+        if (mapId == RANDOM_MAP_ID) {
+            randomMapId = rollRandomMap();
+            sendRandomMap(null, randomMapId);
+        } else {
+            randomMapId = -1;
         }
 
         resetReadies();

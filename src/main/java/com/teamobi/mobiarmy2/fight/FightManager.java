@@ -570,7 +570,7 @@ public class FightManager implements IFightManager {
     }
 
     private byte getMatchMapId() {
-        return currentMatch != null ? currentMatch.mapId() : fightWait.getMapId();
+        return currentMatch != null ? currentMatch.mapId() : fightWait.getEffectiveMapId();
     }
 
     private int getMatchMoney() {
