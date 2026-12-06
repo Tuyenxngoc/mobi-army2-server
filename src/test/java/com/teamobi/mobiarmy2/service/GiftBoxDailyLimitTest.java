@@ -178,4 +178,77 @@ class GiftBoxDailyLimitTest {
             }
         }
     }
+
+    @Test
+    void pendingGiftOpensImmediatelyOnClientMinusThreeAndIgnoresDuplicateMinusThree() {
+        AtomicReference<LocalDate> fakeDate = new AtomicReference<>(LocalDate.of(2026, 12, 6));
+        GiftBoxService.resetDailyLimitsForTest(fakeDate::get);
+
+        List<Message> sentMessages = new ArrayList<>();
+        MessageSender stubSender = new MessageSender(null) {
+            @Override
+            public void sendTo(User user, Message message) {
+                sentMessages.add(message);
+            }
+        };
+
+        User winner = new User(null, null);
+        winner.setUserId(501);
+        User capped = new User(null, null);
+        capped.setUserId(502);
+        for (int i = 0; i < GiftBoxService.MAX_DAILY_GIFT_SESSIONS; i++) {
+            assertTrue(GiftBoxService.tryConsumeDailySession(502));
+        }
+
+        GiftBoxService service = new GiftBoxService(stubSender);
+        service.prepareGiftBoxOpening(List.of(winner, capped), 3);
+
+        // Chưa gửi gói mở quà trước khi client gửi -3, nhưng isOpeningGift đã khóa để tránh bị kick
+        assertTrue(service.isOpeningGift(501));
+        assertFalse(service.isOpeningGift(502), "User at daily limit must not have pending gift");
+        assertEquals(0, sentMessages.size());
+        assertEquals(0, GiftBoxService.getDailySessionCount(501));
+
+        // Client nhận MAP_SELECT (75) và gửi -3 -> mở quà ngay lập tức
+        service.openGiftBoxAfterFight(501, (byte) -3);
+        assertEquals(1, sentMessages.size());
+        assertTrue(service.isOpeningGift(501));
+        assertEquals(1, GiftBoxService.getDailySessionCount(501));
+
+        // Client đổi map sau đó gửi lại -3 -> bỏ qua hoàn toàn, không mở lại và không trừ thêm lượt ngày
+        service.openGiftBoxAfterFight(501, (byte) -3);
+        assertEquals(1, sentMessages.size());
+        assertEquals(1, GiftBoxService.getDailySessionCount(501));
+    }
+
+    @Test
+    void cancelPendingGiftBeforeMinusThreeDoesNotConsumeDailyLimit() {
+        AtomicReference<LocalDate> fakeDate = new AtomicReference<>(LocalDate.of(2026, 12, 6));
+        GiftBoxService.resetDailyLimitsForTest(fakeDate::get);
+
+        List<Message> sentMessages = new ArrayList<>();
+        MessageSender stubSender = new MessageSender(null) {
+            @Override
+            public void sendTo(User user, Message message) {
+                sentMessages.add(message);
+            }
+        };
+
+        User winner = new User(null, null);
+        winner.setUserId(503);
+
+        GiftBoxService service = new GiftBoxService(stubSender);
+        service.prepareGiftBoxOpening(List.of(winner), 2);
+        assertTrue(service.isOpeningGift(503));
+
+        // Người chơi thoát phòng trước khi gửi -3 -> hủy pending, không mất lượt ngày
+        service.cancelForPlayer(503);
+        assertFalse(service.isOpeningGift(503));
+        assertEquals(0, GiftBoxService.getDailySessionCount(503));
+
+        // Gửi -3 muộn cũng không mở quà
+        service.openGiftBoxAfterFight(503, (byte) -3);
+        assertEquals(0, sentMessages.size());
+        assertEquals(0, GiftBoxService.getDailySessionCount(503));
+    }
 }

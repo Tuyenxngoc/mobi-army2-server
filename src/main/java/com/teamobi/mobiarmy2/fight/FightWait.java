@@ -355,12 +355,30 @@ public class FightWait {
     }
 
     public synchronized void fightComplete(long matchId) {
+        fightComplete(matchId, null, 0);
+    }
+
+    public synchronized void fightComplete(long matchId, Set<Integer> giftWinnerUserIds, int freeGiftBoxCount) {
         // Bỏ qua callback cũ nếu phòng đã reset hoặc đã chuyển sang ván mới
         if (matchId != currentMatchId || !started) {
             return;
         }
         resetReadies();
         countdownTimer.reset();
+
+        // Chuẩn bị sẵn quyền mở quà TRƯỚC khi gửi MAP_SELECT (75),
+        // để khi client chuyển về PrepareScr và gửi GET_LUCKYGIFT (-3) sẽ mở quà ngay lập tức
+        if (giftWinnerUserIds != null && !giftWinnerUserIds.isEmpty() && freeGiftBoxCount > 0) {
+            List<User> winners = new ArrayList<>();
+            for (User us : users) {
+                if (us != null && !us.isBot() && giftWinnerUserIds.contains(us.getUserId())) {
+                    winners.add(us);
+                }
+            }
+            if (!winners.isEmpty()) {
+                giftBoxService.prepareGiftBoxOpening(winners, freeGiftBoxCount);
+            }
+        }
 
         for (User user : users) {
             if (user == null) {
@@ -517,6 +535,7 @@ public class FightWait {
             return;
         }
 
+        giftBoxService.stopGiftEvent();
         started = true;
         long matchId = ++currentMatchId;
         fightManager.startGame(createMatchStartSnapshot(matchId));
@@ -1063,24 +1082,6 @@ public class FightWait {
 
         sendUpdateMap(us);
         sendUpdateItemSlot(us);
-    }
-
-    public synchronized void startGiftBoxOpening(long matchId, Set<Integer> winnerUserIds, int freeGiftBoxCount) {
-        // Bỏ qua nếu phòng đã reset, đã bắt đầu ván mới hoặc không có người thắng hợp lệ
-        if (matchId != currentMatchId || started || winnerUserIds == null || winnerUserIds.isEmpty()) {
-            return;
-        }
-        List<User> winners = new ArrayList<>();
-
-        for (User us : users) {
-            if (us != null && !us.isBot() && winnerUserIds.contains(us.getUserId())) {
-                winners.add(us);
-            }
-        }
-
-        if (!winners.isEmpty()) {
-            giftBoxService.startGiftBoxOpening(winners, freeGiftBoxCount);
-        }
     }
 
     public void openGiftBoxAfterFight(int userId, byte boxIndex) {

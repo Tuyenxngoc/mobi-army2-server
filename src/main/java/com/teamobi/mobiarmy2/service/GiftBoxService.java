@@ -26,7 +26,8 @@ public class GiftBoxService {
     private static final int MAX_GIFTS = 12;          // Số quà tối đa
     private static final int MAX_OPENED_GIFTS = 6;    // Số quà có thể mở tối đa
     private static final int XU_COST_PER_GIFT = 1000; // Chi phí mở mỗi quà khi hết lượt
-    private static final int DEFAULT_GIFT_TIME = 30;  // Thời gian mặc định để mở quà (giây)
+    private static final int DEFAULT_GIFT_TIME = 10;  // Thời gian mặc định để mở quà (giây)
+    private static final int PENDING_CLAIM_TIMEOUT_SECONDS = 5; // Thời gian tối đa chờ client gửi -3 sau MAP_SELECT
     public static final int MAX_DAILY_GIFT_SESSIONS = 10; // Giới hạn số lần mở quà cuối trận mỗi ngày / tài khoản
 
     private static final Object SCHEDULER_LOCK = new Object();
@@ -40,8 +41,8 @@ public class GiftBoxService {
     private final MessageSender messageSender;
     private ScheduledFuture<?> giftTask;
 
+    private final Map<Integer, PendingGift> pendingGifts = new ConcurrentHashMap<>();
     private final Map<Integer, GiftBoxState> userGiftStates = new ConcurrentHashMap<>();
-    private int giftOpenTime;
     private boolean running = false;
 
     public GiftBoxService() {
@@ -81,16 +82,30 @@ public class GiftBoxService {
         }
     }
 
+    static class PendingGift {
+        final User user;
+        final int freeGiftBoxCount;
+        int remainingSeconds;
+
+        PendingGift(User user, int freeGiftBoxCount, int remainingSeconds) {
+            this.user = user;
+            this.freeGiftBoxCount = freeGiftBoxCount;
+            this.remainingSeconds = remainingSeconds;
+        }
+    }
+
     static class GiftBoxState {
         User user;
         int freeGiftBoxCount; // Số lượt mở quà miễn phí còn lại
+        int remainingSeconds; // Thời gian mở quà còn lại (giây)
         boolean[] giftOpened = new boolean[MAX_GIFTS]; // Mảng kiểm tra quà đã mở hay chưa
         int openedGiftCount = 0; // Số quà đã mở
         boolean openingGift = true; // Trạng thái đang mở quà
 
-        GiftBoxState(User user, int freeGiftBoxCount) {
+        GiftBoxState(User user, int freeGiftBoxCount, int remainingSeconds) {
             this.user = user;
             this.freeGiftBoxCount = freeGiftBoxCount;
+            this.remainingSeconds = remainingSeconds;
         }
     }
 
@@ -244,11 +259,43 @@ public class GiftBoxService {
         }
     }
 
+    static boolean hasRemainingDailySession(int userId) {
+        return getDailySessionCount(userId) < MAX_DAILY_GIFT_SESSIONS;
+    }
+
     static void resetDailyLimitsForTest(Supplier<LocalDate> customDateSupplier) {
         synchronized (DAILY_LIMIT_LOCK) {
             dateSupplier = customDateSupplier != null ? customDateSupplier : LocalDate::now;
             dailySessionCounts.clear();
             currentLimitDate.set(dateSupplier.get());
+        }
+    }
+
+    private void ensureSchedulerRunning() {
+        if (!running) {
+            running = true;
+            giftTask = getScheduler().scheduleAtFixedRate(this::onTick, 1, 1, TimeUnit.SECONDS);
+        }
+    }
+
+    /**
+     * Đặt quyền mở hộp quà ở trạng thái chờ ngay trước khi gửi MAP_SELECT (75).
+     * Khi client chuyển về phòng chờ và gửi GET_LUCKYGIFT (-3), hộp quà sẽ được mở ngay lập tức.
+     */
+    public synchronized void prepareGiftBoxOpening(List<User> winners, int freeGiftBoxCount) {
+        stopGiftEvent();
+        if (winners == null || winners.isEmpty()) {
+            return;
+        }
+
+        for (User u : winners) {
+            if (u != null && hasRemainingDailySession(u.getUserId())) {
+                pendingGifts.put(u.getUserId(), new PendingGift(u, freeGiftBoxCount, PENDING_CLAIM_TIMEOUT_SECONDS));
+            }
+        }
+
+        if (!pendingGifts.isEmpty()) {
+            ensureSchedulerRunning();
         }
     }
 
@@ -268,18 +315,14 @@ public class GiftBoxService {
             return;
         }
 
-        giftOpenTime = DEFAULT_GIFT_TIME;
-        running = true;
-
         // Khởi tạo trạng thái từng người
         for (User u : eligibleWinners) {
-            GiftBoxState state = new GiftBoxState(u, freeGiftBoxCount);
+            GiftBoxState state = new GiftBoxState(u, freeGiftBoxCount, DEFAULT_GIFT_TIME);
             userGiftStates.put(u.getUserId(), state);
-            sendStartMessage(u, freeGiftBoxCount, giftOpenTime);
+            sendStartMessage(u, freeGiftBoxCount, DEFAULT_GIFT_TIME);
         }
 
-        // Bộ đếm chung trên shared daemon scheduler
-        giftTask = getScheduler().scheduleAtFixedRate(this::onTick, 0, 1, TimeUnit.SECONDS);
+        ensureSchedulerRunning();
     }
 
     private synchronized void onTick() {
@@ -287,7 +330,12 @@ public class GiftBoxService {
             return;
         }
         try {
-            giftOpenTime--;
+            // Hết hạn các quyền chờ mở quà nếu client không gửi -3
+            pendingGifts.entrySet().removeIf(entry -> {
+                PendingGift pending = entry.getValue();
+                pending.remainingSeconds--;
+                return pending.remainingSeconds <= 0;
+            });
 
             // Lặp qua toàn bộ người chơi đang mở quà
             for (GiftBoxState state : userGiftStates.values()) {
@@ -295,18 +343,15 @@ public class GiftBoxService {
                     continue;
                 }
 
-                if (state.openedGiftCount >= MAX_OPENED_GIFTS) {
-                    finishForPlayer(state);
-                    continue;
-                }
+                state.remainingSeconds--;
 
-                if (giftOpenTime <= 0) {
+                if (state.openedGiftCount >= MAX_OPENED_GIFTS || state.remainingSeconds <= 0) {
                     finishForPlayer(state);
                 }
             }
 
-            // Dừng khi hết thời gian hoặc tất cả người chơi đều đóng
-            if (giftOpenTime <= 0 || allPlayersDone()) {
+            // Dừng khi không còn người chơi nào chờ nhận hoặc đang mở quà
+            if (allPlayersDone()) {
                 stopGiftEvent();
             }
         } catch (Exception e) {
@@ -315,10 +360,13 @@ public class GiftBoxService {
     }
 
     private boolean allPlayersDone() {
-        return userGiftStates.values().stream().noneMatch(s -> s.openingGift);
+        return pendingGifts.isEmpty() && userGiftStates.values().stream().noneMatch(s -> s.openingGift);
     }
 
     public synchronized boolean isOpeningGift(int userId) {
+        if (pendingGifts.containsKey(userId)) {
+            return true;
+        }
         GiftBoxState state = userGiftStates.get(userId);
         return state != null && state.openingGift;
     }
@@ -332,6 +380,7 @@ public class GiftBoxService {
     }
 
     public synchronized void cancelForPlayer(int userId) {
+        pendingGifts.remove(userId);
         GiftBoxState state = userGiftStates.remove(userId);
         if (state != null) {
             state.openingGift = false;
@@ -347,10 +396,30 @@ public class GiftBoxService {
             giftTask = null;
         }
         running = false;
+        pendingGifts.clear();
         userGiftStates.clear();
     }
 
     public synchronized void openGiftBoxAfterFight(int userId, byte boxIndex) {
+        // Client gửi -3 ngay sau khi nhận MAP_SELECT (75) và chuyển về phòng chờ PrepareScr
+        if (boxIndex == -3) {
+            PendingGift pending = pendingGifts.remove(userId);
+            if (pending == null) {
+                return;
+            }
+            if (!tryConsumeDailySession(userId)) {
+                if (running && allPlayersDone()) {
+                    stopGiftEvent();
+                }
+                return;
+            }
+            GiftBoxState state = new GiftBoxState(pending.user, pending.freeGiftBoxCount, DEFAULT_GIFT_TIME);
+            userGiftStates.put(userId, state);
+            sendStartMessage(pending.user, pending.freeGiftBoxCount, DEFAULT_GIFT_TIME);
+            ensureSchedulerRunning();
+            return;
+        }
+
         GiftBoxState state = userGiftStates.get(userId);
         if (state == null || !state.openingGift) {
             return;

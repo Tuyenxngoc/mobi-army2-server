@@ -1806,14 +1806,9 @@ public class FightManager implements IFightManager {
 
         // Kết thúc ván đấu sau 8 giây (dùng TurnTimer để abortGame() có thể hủy nếu cả phòng đã thoát)
         turnTimer.schedule(8000, wrap(() -> {
-            fightWait.fightComplete(completedMatchId);
-
-            // Cập nhật mở quà sau thêm 2 giây (tổng 10s sau khi đấu xong)
-            if (shouldOpenGiftBox && !winnerUserIds.isEmpty()) {
-                fightLoop.schedule(wrap(() ->
-                        fightWait.startGiftBoxOpening(completedMatchId, winnerUserIds, freeGiftBoxCount)), 2, TimeUnit.SECONDS);
-            }
-
+            fightWait.fightComplete(completedMatchId,
+                    shouldOpenGiftBox ? winnerUserIds : null,
+                    freeGiftBoxCount);
             refreshFightManager();
         }));
     }
