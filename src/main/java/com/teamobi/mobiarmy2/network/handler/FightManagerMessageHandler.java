@@ -53,7 +53,7 @@ public class FightManagerMessageHandler extends BaseMessageHandler {
         if (bullId == 17 || bullId == 19) {
             force2 = (byte) Utils.clamp(dis.readByte(), 0, 30);
         }
-        byte numShoot = dis.readByte();
+        byte numShoot = (byte) Utils.clamp(dis.readByte(), 1, 2);
 
         fm().handlePlayerShoot(us().getUserId(), bullId, x, y, angle, force, force2, numShoot);
     }
@@ -174,7 +174,7 @@ public class FightManagerMessageHandler extends BaseMessageHandler {
         if (bullId == 17 || bullId == 19) {
             force2 = (byte) Utils.clamp(dis.readByte(), 0, 30);
         }
-        byte numShoot = dis.readByte();
+        byte numShoot = (byte) Utils.clamp(dis.readByte(), 1, 2);
 
         us().getTrainingManager().handlePlayerShoot(us().getUserId(), bullId, x, y, angle, force, force2, numShoot);
     }

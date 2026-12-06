@@ -1972,6 +1972,7 @@ public class FightManager implements IFightManager {
         }
         if (player.isDoubleShoot()) {
             player.setDoubleShoot(false);
+            numShoot = 2;
         } else {
             numShoot = 1;
         }

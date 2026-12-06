@@ -178,6 +178,76 @@ class BattleItemBugFixesTest {
     }
 
     @Test
+    void doubleShootEnforcesExactlyTwoVolleysRegardlessOfClientNumShoot() throws Exception {
+        List<Message> sent = new ArrayList<>();
+        FightManager fm = createFight(sent);
+        Player blue = fm.getPlayers()[0];
+        blue.setDamagePercent(100);
+
+        // Trường hợp 1: bật Bắn x2 (Item 2) nhưng client gian lận gửi numShoot = 127 -> phải ép về 2
+        blue.setDoubleShoot(true);
+        fm.createShoot(blue, (byte) 0, (short) 45, (byte) 10, (byte) 0, (byte) 127, false);
+        assertFalse(blue.isDoubleShoot(), "isDoubleShoot must be consumed after shooting");
+
+        Message fireMsg1 = sent.stream()
+                .filter(m -> m.getCommand() == Cmd.FIRE_ARMY)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Expected FIRE_ARMY packet"));
+        DataInputStream dis1 = readPayload(fireMsg1);
+        dis1.readByte();  // typeShoot
+        dis1.readByte();  // usePow
+        dis1.readByte();  // player index
+        dis1.readByte();  // bullId
+        dis1.readShort(); // xS
+        dis1.readShort(); // yS
+        dis1.readShort(); // angle
+        assertEquals(2, dis1.readByte(), "numShoot must be forced to 2 when doubleShoot is active");
+        assertEquals(2, dis1.readByte(), "Gunner doubleShoot must emit exactly 2 bullets, not 127");
+
+        // Trường hợp 2: bật Bắn x2 nhưng client gửi numShoot <= 0 -> vẫn phải ép về 2
+        sent.clear();
+        blue.setDoubleShoot(true);
+        fm.createShoot(blue, (byte) 0, (short) 45, (byte) 10, (byte) 0, (byte) -5, false);
+
+        Message fireMsg2 = sent.stream()
+                .filter(m -> m.getCommand() == Cmd.FIRE_ARMY)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Expected FIRE_ARMY packet"));
+        DataInputStream dis2 = readPayload(fireMsg2);
+        dis2.readByte();  // typeShoot
+        dis2.readByte();  // usePow
+        dis2.readByte();  // player index
+        dis2.readByte();  // bullId
+        dis2.readShort(); // xS
+        dis2.readShort(); // yS
+        dis2.readShort(); // angle
+        assertEquals(2, dis2.readByte(), "Negative numShoot with doubleShoot must be forced to 2");
+        assertEquals(2, dis2.readByte(), "Gunner doubleShoot must emit exactly 2 bullets");
+
+        // Trường hợp 3: không bật Bắn x2 nhưng client gửi numShoot = 127 -> phải ép về 1
+        sent.clear();
+        fm.createShoot(blue, (byte) 0, (short) 45, (byte) 10, (byte) 0, (byte) 127, false);
+
+        Message fireMsg3 = sent.stream()
+                .filter(m -> m.getCommand() == Cmd.FIRE_ARMY)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Expected FIRE_ARMY packet"));
+        DataInputStream dis3 = readPayload(fireMsg3);
+        dis3.readByte();  // typeShoot
+        dis3.readByte();  // usePow
+        dis3.readByte();  // player index
+        dis3.readByte();  // bullId
+        dis3.readShort(); // xS
+        dis3.readShort(); // yS
+        dis3.readShort(); // angle
+        assertEquals(1, dis3.readByte(), "numShoot must be forced to 1 when doubleShoot is inactive");
+        assertEquals(1, dis3.readByte(), "Normal Gunner shot must emit 1 bullet");
+
+        fm.abortGame();
+        flushLoop(fm);
+    }
+
+    @Test
     void doubleShootResetsOnNewTurnWhileDoubleSpeedPersists() throws Exception {
         List<Message> sent = new ArrayList<>();
         FightManager fm = createFight(sent);
