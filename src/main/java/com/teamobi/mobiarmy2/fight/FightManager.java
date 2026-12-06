@@ -434,7 +434,7 @@ public class FightManager implements IFightManager {
                 if (player.getAngry() < 100) {
                     return;
                 } else {
-                    player.setAngry((byte) 0);
+                    player.updateAngry(-100);
                     player.setUsePow(true);
                 }
             } else { // Kiểm tra người chơi có mang theo item hay không
@@ -454,6 +454,9 @@ public class FightManager implements IFightManager {
             }
 
             sendUseItemMessage(itemIndex, player.getIndex());
+            if (player.isUpdateAngry()) {
+                sendAngryUpdate(player.getIndex());
+            }
 
             // Xử lý khi dùng item (không đặt hasActionInTurn để tránh dùng item/Pow rồi ngồi chờ hết giờ câu giờ;
             // riêng item Tự sát gọi createShoot() và item UFO gọi doNextTurn() nên tự đặt hasActionInTurn = true)
@@ -1418,7 +1421,10 @@ public class FightManager implements IFightManager {
         } else {
             Player player = players[playerTurn];
             player.resetValueInNewTurn();
-            player.updateAngry((byte) 10);
+            player.updateAngry(10);
+            if (player.isUpdateAngry()) {
+                sendAngryUpdate(player.getIndex());
+            }
 
             // Giảm số lần hút máu
             if (player.getVampireCount() > 0) {

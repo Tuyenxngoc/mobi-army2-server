@@ -97,6 +97,7 @@ public class Player {
         this.height = height;
         this.maxHp = maxHp;
         this.hp = maxHp;
+        this.pixel = calculateHpPixel();
         this.xpExist = xpExist;
     }
 
@@ -121,6 +122,7 @@ public class Player {
 
         this.hp = hp;
         this.maxHp = maxHp;
+        this.pixel = calculateHpPixel();
         this.damagePercent = 100;
         this.defense = 0;
         this.luck = 0;
@@ -154,6 +156,11 @@ public class Player {
         }
 
         this.hp = maxHp;
+        this.pixel = calculateHpPixel();
+    }
+
+    private byte calculateHpPixel() {
+        return maxHp > 0 ? (byte) (hp * 25 / maxHp) : 0;
     }
 
     private boolean hasClanItem(int index) {
@@ -238,21 +245,24 @@ public class Player {
             hp = maxHp;
         }
         int oldPixel = pixel;
-        pixel = (byte) (hp * 25 / maxHp);
+        pixel = calculateHpPixel();
 
-        if (addHp < 0) {
-            updateAngry((byte) ((oldPixel - pixel) * 4));
+        if (addHp < 0 && !isDead && !(this instanceof Boss) && oldPixel > pixel) {
+            updateAngry((oldPixel - pixel) * 4);
         }
     }
 
-    public void updateAngry(byte addAngry) {
-        isUpdateAngry = true;
-        angry += addAngry;
-        if (angry < 0) {
-            angry = 0;
+    public synchronized void updateAngry(int addAngry) {
+        int next = angry + addAngry;
+        if (next < 0) {
+            next = 0;
+        } else if (next > 100) {
+            next = 100;
         }
-        if (angry > 100) {
-            angry = 100;
+        byte newAngry = (byte) next;
+        if (newAngry != angry) {
+            angry = newAngry;
+            isUpdateAngry = true;
         }
     }
 
