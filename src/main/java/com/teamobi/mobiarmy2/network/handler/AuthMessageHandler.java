@@ -267,7 +267,7 @@ public class AuthMessageHandler extends BaseMessageHandler {
         sendLoginSuccess();
         sendCharacterData();
         sendRoomCaption();
-        sendMapCollisionInfo();
+        sendUndestroyableTiles();
         messageSender.sendServerInfo(us(), serverConfig.getMessageLogin(), false);
     }
 
@@ -434,12 +434,12 @@ public class AuthMessageHandler extends BaseMessageHandler {
         sendMessage(ms);
     }
 
-    public void sendMapCollisionInfo() throws IOException {
+    public void sendUndestroyableTiles() throws IOException {
         Message ms = new Message(Cmd.UNDESTROYTILE);
         DataOutputStream ds = ms.writer();
-        ds.writeShort(MapManager.ID_NOT_COLLISIONS.size());
-        for (int i : MapManager.ID_NOT_COLLISIONS) {
-            ds.writeShort(i);
+        ds.writeShort(MapManager.UNDESTROYABLE_BRICK_IDS.size());
+        for (int brickId : MapManager.UNDESTROYABLE_BRICK_IDS) {
+            ds.writeShort(brickId);
         }
         ds.flush();
         sendMessage(ms);

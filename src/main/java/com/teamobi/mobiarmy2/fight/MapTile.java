@@ -12,13 +12,13 @@ public class MapTile {
     private short x;
     private short y;
     private ImageData image;
-    private boolean collision;
+    private boolean destroyable;
 
-    public MapTile(int brickId, short x, short y, ImageData image, boolean collision) {
+    public MapTile(int brickId, short x, short y, ImageData image, boolean destroyable) {
         this.brickId = brickId;
         this.x = x;
         this.y = y;
-        this.collision = collision;
+        this.destroyable = destroyable;
         copyImageData(image);
     }
 
@@ -49,7 +49,7 @@ public class MapTile {
      * @return true if at least one pixel of the tile was modified
      */
     public boolean collision(int bx, int by, Bullet bullet) {
-        if (!this.collision || image == null || image.getPixelData() == null) {
+        if (!this.destroyable || image == null || image.getPixelData() == null) {
             return false;
         }
         ImageData bulletHoleImage = EffectManager.getHoleImageByBulletId(bullet.getBullId());

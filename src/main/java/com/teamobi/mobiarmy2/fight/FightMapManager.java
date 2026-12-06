@@ -81,7 +81,7 @@ public class FightMapManager {
                     tileX,
                     tileY,
                     mapBrick.getImage(),
-                    MapManager.isCollision(brickId)
+                    MapManager.isDestroyable(brickId)
             );
 
             mapTiles.add(mapTile);

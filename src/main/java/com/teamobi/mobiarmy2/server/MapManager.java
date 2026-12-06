@@ -17,7 +17,7 @@ import java.util.Set;
 public class MapManager {
     public static final Map<Byte, ArmyMap> ARMY_MAPS = new HashMap<>();
     public static final Map<Integer, MapBrick> MAP_BRICKS = new HashMap<>();
-    public static final Set<Integer> ID_NOT_COLLISIONS = Set.of(70, 71, 73, 74, 75, 77, 78, 79, 97);
+    public static final Set<Integer> UNDESTROYABLE_BRICK_IDS = Set.of(70, 71, 73, 74, 75, 77, 78, 79, 97);
 
     public static void addMap(ArmyMap armyMap) {
         ARMY_MAPS.put(armyMap.getId(), armyMap);
@@ -61,8 +61,8 @@ public class MapManager {
         return result.toString();
     }
 
-    public static boolean isCollision(int id) {
-        return !ID_NOT_COLLISIONS.contains(id);
+    public static boolean isDestroyable(int brickId) {
+        return !UNDESTROYABLE_BRICK_IDS.contains(brickId);
     }
 
     public static MapBrick loadMapBrick(int brickId) {
