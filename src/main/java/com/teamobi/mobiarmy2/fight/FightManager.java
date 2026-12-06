@@ -28,6 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -58,7 +59,12 @@ public class FightManager implements IFightManager {
     private static final Set<Byte> INVALID_CHARACTER_IDS = new HashSet<>(
             Set.of((byte) 18, (byte) 19, (byte) 20, (byte) 21, (byte) 23, (byte) 24));
     private static final Set<Byte> UNAUTHORIZED_ITEMS = Set.of((byte) 9, (byte) 28, (byte) 30, (byte) 31);
-    public static final int MAX_SKIP_TURNS = 3;
+    public static final int MAX_SKIP_TURNS = 2;
+    public static final int MAX_INACTIVE_TURNS = 2;
+    public static final int MAX_NO_DAMAGE_TURNS = 10;
+    public static final int MAX_PVP_TURNS = 40;
+    public static final long MIN_GIFT_BOX_DURATION_MS = 60_000L;
+    public static final int MIN_GIFT_BOX_SHOTS_PER_TEAM = 2;
 
     private final FightWait fightWait;
 
@@ -90,9 +96,13 @@ public class FightManager implements IFightManager {
     // userId → số hố server đã ghi nhận ở lần ack gần nhất cho client đó
     private final Map<Integer, Integer> holeAckIndex = new HashMap<>();
 
-    private int teamBlueSkippedTurns = 0;
-    private int teamRedSkippedTurns = 0;
+    private boolean initialAfkDraw = false;
     private boolean hasActionInTurn = false;
+    private boolean turnSkipped = false;
+    private int noDamageTurns = 0;
+    private int blueShotCount = 0;
+    private int redShotCount = 0;
+    private final int[] previousPlayerHp = new int[MAX_USER_FIGHT];
     @Getter
     private FightPhase phase = FightPhase.NOT_STARTED;
     private MatchStartSnapshot currentMatch;
@@ -302,6 +312,9 @@ public class FightManager implements IFightManager {
             // Đang ở SHOT_IN_FLIGHT thì để hẹn giờ chờ đạn kết thúc lượt, tránh cắt ngang animation
             if (phase != FightPhase.SHOT_IN_FLIGHT
                     && ((index == getCurrentTurn() && phase == FightPhase.PLAYER_ACTION) || getMatchResult() != null)) {
+                if (index == getCurrentTurn() && phase == FightPhase.PLAYER_ACTION) {
+                    hasActionInTurn = true;
+                }
                 doNextTurn();
             } else if (phase != FightPhase.SHOT_IN_FLIGHT) {
                 sendNextTurnMessage(isBossTurn ? bossTurn : playerTurn);
@@ -345,11 +358,13 @@ public class FightManager implements IFightManager {
 
             // Gửi thông báo nếu vị trí thay đổi
             if (preX != player.getX() || preY != player.getY()) {
+                player.setActedInMatch(true);
                 sendMessageUpdateXY(player.getIndex());
             }
 
             // Nếu người chơi chết trong lượt của mình (rơi vực), chuyển lượt ngay lập tức
             if (player.isDead()) {
+                hasActionInTurn = true;
                 doNextTurn();
             }
         }));
@@ -364,7 +379,8 @@ public class FightManager implements IFightManager {
 
             if (player.getSkippedTurns() < MAX_SKIP_TURNS) {
                 player.incrementSkippedTurns();
-                hasActionInTurn = true;
+                player.setActedInMatch(true);
+                turnSkipped = true;
                 doNextTurn();
             }
         }));
@@ -393,6 +409,7 @@ public class FightManager implements IFightManager {
             // Nếu người chơi chết trong lượt của mình (rơi vực), chuyển lượt ngay lập tức
             // Đang ở SHOT_IN_FLIGHT thì để hẹn giờ chờ đạn kết thúc lượt, tránh cắt ngang animation
             if (player.isDead() && player.getIndex() == getCurrentTurn() && phase == FightPhase.PLAYER_ACTION) {
+                hasActionInTurn = true;
                 doNextTurn();
             }
         }));
@@ -440,9 +457,10 @@ public class FightManager implements IFightManager {
 
             sendUseItemMessage(itemIndex, player.getIndex());
 
-            // Xử lý khi dùng item
+            // Xử lý khi dùng item (không đặt hasActionInTurn để tránh dùng item/Pow rồi ngồi chờ hết giờ câu giờ;
+            // riêng item Tự sát tự gọi createShoot() nên vẫn được tính là đã bắn)
             handleItem(player, itemIndex);
-            hasActionInTurn = true;
+            player.setActedInMatch(true);
         }));
     }
 
@@ -461,9 +479,13 @@ public class FightManager implements IFightManager {
         windY = 0;
         startTime = 0;
         nextBossId = -10;
-        teamBlueSkippedTurns = 0;
-        teamRedSkippedTurns = 0;
+        initialAfkDraw = false;
         hasActionInTurn = false;
+        turnSkipped = false;
+        noDamageTurns = 0;
+        blueShotCount = 0;
+        redShotCount = 0;
+        Arrays.fill(previousPlayerHp, -1);
         phase = FightPhase.NOT_STARTED;
         currentMatch = null;
         pendingBosses.clear();
@@ -475,6 +497,67 @@ public class FightManager implements IFightManager {
 
     private boolean isBossRoom() {
         return currentMatch != null && currentMatch.isBossRoom();
+    }
+
+    private boolean isOneVsOnePvp() {
+        return currentMatch != null && !currentMatch.isBossRoom() && currentMatch.numPlayers() == 2;
+    }
+
+    void processTurnInactivity() {
+        if (!isBossTurn && playerTurn != -1 && players[playerTurn] != null) {
+            Player p = players[playerTurn];
+            if (hasActionInTurn) {
+                p.setInactiveTurns((byte) 0);
+            } else if (!turnSkipped && !p.isDead()) {
+                p.setInactiveTurns((byte) (p.getInactiveTurns() + 1));
+                log.info("Player {} inactive for {} turns", p.getIndex(), p.getInactiveTurns());
+                if (p.getInactiveTurns() >= MAX_INACTIVE_TURNS) {
+                    if (isOneVsOnePvp() && !p.isActedInMatch()) {
+                        log.info("1v1 PvP draw: player {} was AFK from match start for {} turns",
+                                p.getIndex(), p.getInactiveTurns());
+                        initialAfkDraw = true;
+                    } else {
+                        log.info("Player {} died due to inactivity", p.getIndex());
+                        p.die();
+                    }
+                }
+            }
+        }
+        hasActionInTurn = false;
+        turnSkipped = false;
+    }
+
+    void updateNoDamageTurns() {
+        boolean anyDamageDealt = false;
+        for (int i = 0; i < MAX_USER_FIGHT; i++) {
+            Player player = players[i];
+            int currentHp = (player == null || player.isDead()) ? 0 : player.getHp();
+            if (previousPlayerHp[i] > 0 && currentHp < previousPlayerHp[i]) {
+                anyDamageDealt = true;
+            }
+            previousPlayerHp[i] = currentHp;
+        }
+        if (!isBossRoom() && turnCount > 0) {
+            if (anyDamageDealt) {
+                noDamageTurns = 0;
+            } else {
+                noDamageTurns++;
+            }
+        }
+    }
+
+    int getFreeGiftBoxCount() {
+        return (currentMatch != null && currentMatch.numPlayers() > 2) ? 3 : 2;
+    }
+
+    boolean shouldOpenGiftBox(MatchResult result, long durationMs) {
+        return result != null
+                && result != MatchResult.DRAW
+                && !isBossRoom()
+                && turnCount > 5
+                && durationMs >= MIN_GIFT_BOX_DURATION_MS
+                && blueShotCount >= MIN_GIFT_BOX_SHOTS_PER_TEAM
+                && redShotCount >= MIN_GIFT_BOX_SHOTS_PER_TEAM;
     }
 
     private byte getMatchMapId() {
@@ -1213,38 +1296,7 @@ public class FightManager implements IFightManager {
         turnTimer.cancel();
 
         if (turnCount > 0) {
-            if (!isBossTurn && playerTurn != -1 && players[playerTurn] != null) {
-                Player p = players[playerTurn];
-                if (!hasActionInTurn) {
-                    if (isBossRoom()) {
-                        p.setInactiveTurns((byte) (p.getInactiveTurns() + 1));
-                        log.info("Player {} inactive for {} turns", p.getIndex(), p.getInactiveTurns());
-                        if (p.getInactiveTurns() >= 2) {
-                            log.info("Player {} died due to inactivity", p.getIndex());
-                            p.die();
-                        }
-                    } else {
-                        if (p.isTeamBlue()) {
-                            teamBlueSkippedTurns++;
-                            log.info("Team Blue skipped {} consecutive turns", teamBlueSkippedTurns);
-                        } else {
-                            teamRedSkippedTurns++;
-                            log.info("Team Red skipped {} consecutive turns", teamRedSkippedTurns);
-                        }
-                    }
-                } else {
-                    if (isBossRoom()) {
-                        p.setInactiveTurns((byte) 0);
-                    } else {
-                        if (p.isTeamBlue()) {
-                            teamBlueSkippedTurns = 0;
-                        } else {
-                            teamRedSkippedTurns = 0;
-                        }
-                    }
-                }
-            }
-            hasActionInTurn = false;
+            processTurnInactivity();
 
             // Cập nhật vòi rồng và bom hẹn giờ trước khi kiểm tra rơi vực và kết quả thắng/thua
             bulletManager.tickVoiRongs();
@@ -1268,6 +1320,9 @@ public class FightManager implements IFightManager {
 
         // Cập nhật số cup nhận được
         updateCupPlayers();
+
+        // Theo dõi số lượt liên tiếp không có sát thương (chống câu giờ trong PvP)
+        updateNoDamageTurns();
 
         // Kiểm tra kết quả trận đấu
         MatchResult result = getMatchResult();
@@ -1525,9 +1580,6 @@ public class FightManager implements IFightManager {
                 return null;
             }
         } else {
-            if (teamBlueSkippedTurns >= 2 || teamRedSkippedTurns >= 2) {
-                return MatchResult.DRAW;
-            }
             int redAliveCount = 0, blueAliveCount = 0;
             for (byte i = 0; i < MAX_USER_FIGHT; i++) {
                 Player player = players[i];
@@ -1550,9 +1602,11 @@ public class FightManager implements IFightManager {
                 } else {
                     return MatchResult.RED_WIN;
                 }
-            } else {
-                return null;
             }
+            if (initialAfkDraw || noDamageTurns >= MAX_NO_DAMAGE_TURNS || turnCount >= MAX_PVP_TURNS) {
+                return MatchResult.DRAW;
+            }
+            return null;
         }
     }
 
@@ -1698,17 +1752,31 @@ public class FightManager implements IFightManager {
         }
 
         long completedMatchId = getCurrentMatchId();
-        boolean shouldOpenGiftBox = turnCount > 5 && !isBossRoom();
-        boolean isBlueWin = result == MatchResult.BLUE_WIN;
+        boolean shouldOpenGiftBox = shouldOpenGiftBox(result, duration);
+        int freeGiftBoxCount = getFreeGiftBoxCount();
+        Set<Integer> winnerUserIds = new HashSet<>();
+        if (shouldOpenGiftBox) {
+            for (byte i = 0; i < MAX_USER_FIGHT; i++) {
+                Player player = players[i];
+                if (player == null || player.getUser() == null || player.isBot()) {
+                    continue;
+                }
+                boolean isWinner = (player.isTeamBlue() && result == MatchResult.BLUE_WIN)
+                        || (!player.isTeamBlue() && result == MatchResult.RED_WIN);
+                if (isWinner) {
+                    winnerUserIds.add(player.getUser().getUserId());
+                }
+            }
+        }
 
         // Kết thúc ván đấu sau 8 giây (dùng TurnTimer để abortGame() có thể hủy nếu cả phòng đã thoát)
         turnTimer.schedule(8000, wrap(() -> {
             fightWait.fightComplete(completedMatchId);
 
             // Cập nhật mở quà sau thêm 2 giây (tổng 10s sau khi đấu xong)
-            if (shouldOpenGiftBox) {
+            if (shouldOpenGiftBox && !winnerUserIds.isEmpty()) {
                 fightLoop.schedule(wrap(() ->
-                        fightWait.startGiftBoxOpening(completedMatchId, isBlueWin)), 2, TimeUnit.SECONDS);
+                        fightWait.startGiftBoxOpening(completedMatchId, winnerUserIds, freeGiftBoxCount)), 2, TimeUnit.SECONDS);
             }
 
             refreshFightManager();
@@ -1771,7 +1839,15 @@ public class FightManager implements IFightManager {
         if (isNextTurn) {
             phase = FightPhase.SHOT_IN_FLIGHT;
         }
+        player.setActedInMatch(true);
         hasActionInTurn = true;
+        if (!isBossRoom() && player.getIndex() < MAX_USER_FIGHT && bullId != 50) {
+            if (player.isTeamBlue()) {
+                blueShotCount++;
+            } else {
+                redShotCount++;
+            }
+        }
         if (player.isDoubleShoot()) {
             player.setDoubleShoot(false);
         } else {

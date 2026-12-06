@@ -13,19 +13,29 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 @Slf4j
 public class GiftBoxService {
     private static final int MAX_GIFTS = 12;          // Số quà tối đa
     private static final int MAX_OPENED_GIFTS = 6;    // Số quà có thể mở tối đa
     private static final int XU_COST_PER_GIFT = 1000; // Chi phí mở mỗi quà khi hết lượt
-    private static final int DEFAULT_GIFT_TIME = 30; // Thời gian mặc định để mở quà (giây)
+    private static final int DEFAULT_GIFT_TIME = 30;  // Thời gian mặc định để mở quà (giây)
+    public static final int MAX_DAILY_GIFT_SESSIONS = 10; // Giới hạn số lần mở quà cuối trận mỗi ngày / tài khoản
 
     private static final Object SCHEDULER_LOCK = new Object();
     private static volatile ScheduledExecutorService sharedScheduler;
+
+    private static final Object DAILY_LIMIT_LOCK = new Object();
+    private static final AtomicReference<LocalDate> currentLimitDate = new AtomicReference<>(LocalDate.now());
+    private static final Map<Integer, Integer> dailySessionCounts = new ConcurrentHashMap<>();
+    private static volatile Supplier<LocalDate> dateSupplier = LocalDate::now;
 
     private final MessageSender messageSender;
     private ScheduledFuture<?> giftTask;
@@ -208,8 +218,53 @@ public class GiftBoxService {
         return new Reward(id, type, str);
     }
 
+    static boolean tryConsumeDailySession(int userId) {
+        LocalDate today = dateSupplier.get();
+        synchronized (DAILY_LIMIT_LOCK) {
+            if (!today.equals(currentLimitDate.get())) {
+                dailySessionCounts.clear();
+                currentLimitDate.set(today);
+            }
+            int used = dailySessionCounts.getOrDefault(userId, 0);
+            if (used >= MAX_DAILY_GIFT_SESSIONS) {
+                return false;
+            }
+            dailySessionCounts.put(userId, used + 1);
+            return true;
+        }
+    }
+
+    static int getDailySessionCount(int userId) {
+        LocalDate today = dateSupplier.get();
+        synchronized (DAILY_LIMIT_LOCK) {
+            if (!today.equals(currentLimitDate.get())) {
+                return 0;
+            }
+            return dailySessionCounts.getOrDefault(userId, 0);
+        }
+    }
+
+    static void resetDailyLimitsForTest(Supplier<LocalDate> customDateSupplier) {
+        synchronized (DAILY_LIMIT_LOCK) {
+            dateSupplier = customDateSupplier != null ? customDateSupplier : LocalDate::now;
+            dailySessionCounts.clear();
+            currentLimitDate.set(dateSupplier.get());
+        }
+    }
+
     public synchronized void startGiftBoxOpening(List<User> winners, int freeGiftBoxCount) {
-        if (running) {
+        if (running || winners == null || winners.isEmpty()) {
+            return;
+        }
+
+        List<User> eligibleWinners = new ArrayList<>();
+        for (User u : winners) {
+            if (u != null && tryConsumeDailySession(u.getUserId())) {
+                eligibleWinners.add(u);
+            }
+        }
+
+        if (eligibleWinners.isEmpty()) {
             return;
         }
 
@@ -217,7 +272,7 @@ public class GiftBoxService {
         running = true;
 
         // Khởi tạo trạng thái từng người
-        for (User u : winners) {
+        for (User u : eligibleWinners) {
             GiftBoxState state = new GiftBoxState(u, freeGiftBoxCount);
             userGiftStates.put(u.getUserId(), state);
             sendStartMessage(u, freeGiftBoxCount, giftOpenTime);

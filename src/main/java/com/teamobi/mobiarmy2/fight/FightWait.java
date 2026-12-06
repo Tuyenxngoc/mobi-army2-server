@@ -1063,23 +1063,22 @@ public class FightWait {
         sendUpdateItemSlot(us);
     }
 
-    public synchronized void startGiftBoxOpening(long matchId, boolean isBlueWin) {
-        // Bỏ qua nếu phòng đã reset hoặc đã bắt đầu ván mới
-        if (matchId != currentMatchId || started) {
+    public synchronized void startGiftBoxOpening(long matchId, Set<Integer> winnerUserIds, int freeGiftBoxCount) {
+        // Bỏ qua nếu phòng đã reset, đã bắt đầu ván mới hoặc không có người thắng hợp lệ
+        if (matchId != currentMatchId || started || winnerUserIds == null || winnerUserIds.isEmpty()) {
             return;
         }
         List<User> winners = new ArrayList<>();
 
-        int startIndex = isBlueWin ? 0 : 1;
-
-        for (int i = startIndex; i < users.length; i += 2) {
-            User us = users[i];
-            if (us != null && !us.isBot()) {
+        for (User us : users) {
+            if (us != null && !us.isBot() && winnerUserIds.contains(us.getUserId())) {
                 winners.add(us);
             }
         }
 
-        giftBoxService.startGiftBoxOpening(winners, 2);
+        if (!winners.isEmpty()) {
+            giftBoxService.startGiftBoxOpening(winners, freeGiftBoxCount);
+        }
     }
 
     public void openGiftBoxAfterFight(int userId, byte boxIndex) {

@@ -65,6 +65,7 @@ public class Player {
     protected byte eyeSmokeCount;
     protected byte skippedTurns;
     protected byte inactiveTurns;
+    protected boolean actedInMatch;
 
     protected byte[] items;
     protected boolean[] clanItems;
