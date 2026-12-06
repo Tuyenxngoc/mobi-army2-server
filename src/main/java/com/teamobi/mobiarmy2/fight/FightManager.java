@@ -1853,9 +1853,10 @@ public class FightManager implements IFightManager {
             }
         }
 
-        if (isMatchContinuous()) {
+        long completedMatchId = getCurrentMatchId();
+        if (fightWait != null && isMatchContinuous()) {
             if (result == MatchResult.BLUE_WIN) {// Nếu là đấu liên hoàn và thắng thì đổi map
-                fightWait.nextContinuousLevel();
+                fightWait.nextContinuousLevel(completedMatchId);
 
                 // Xóa người chơi bị hạ khỏi phòng
                 for (byte i = 0; i < MAX_USER_FIGHT; i++) {
@@ -1864,7 +1865,7 @@ public class FightManager implements IFightManager {
                         continue;
                     }
                     User user = player.getUser();
-                    fightWait.handleKickPlayer(user.getUserId(), i, GameString.PLAYER_ELIMINATED);
+                    fightWait.handleKickPlayer(completedMatchId, user.getUserId(), i, GameString.PLAYER_ELIMINATED);
                 }
             } else if (result == MatchResult.RED_WIN) { // Nếu thua thì đuổi toàn bộ người chơi
                 for (byte i = 0; i < MAX_USER_FIGHT; i++) {
@@ -1873,12 +1874,11 @@ public class FightManager implements IFightManager {
                         continue;
                     }
                     User user = player.getUser();
-                    fightWait.handleKickPlayer(user.getUserId(), i, GameString.PLAYER_ELIMINATED);
+                    fightWait.handleKickPlayer(completedMatchId, user.getUserId(), i, GameString.PLAYER_ELIMINATED);
                 }
             }
         }
 
-        long completedMatchId = getCurrentMatchId();
         boolean shouldOpenGiftBox = shouldOpenGiftBox(result, duration);
         int freeGiftBoxCount = getFreeGiftBoxCount();
         Set<Integer> winnerUserIds = new HashSet<>();

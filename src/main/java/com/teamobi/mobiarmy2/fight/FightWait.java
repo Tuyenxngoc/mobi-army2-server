@@ -335,6 +335,9 @@ public class FightWait {
     }
 
     private synchronized void handleUserRemoval(int index) {
+        if (index < 0 || index >= users.length || users[index] == null) {
+            return;
+        }
         //Xóa người chơi và cập nhật trạng thái người chơi
         users[index].setState(UserState.WAITING);
         users[index].setFightWait(null);
@@ -352,6 +355,9 @@ public class FightWait {
     private void notifyPlayerLeave(int userId) {
         try {
             User owner = getRoomOwner();
+            if (owner == null) {
+                return;
+            }
             Message ms = new Message(Cmd.SOMEONE_LEAVEBOARD);
             DataOutputStream ds = ms.writer();
             ds.writeInt(userId);
@@ -673,7 +679,21 @@ public class FightWait {
         notifyPlayerLeave(targetUserId);
     }
 
+    public synchronized void handleKickPlayer(long matchId, int targetUserId, int index, String message) {
+        if (matchId != currentMatchId || !started) {
+            return;
+        }
+        handleKickPlayer(targetUserId, index, message);
+    }
+
     public synchronized void handleKickPlayer(int targetUserId, int index, String message) {
+        if (index < 0 || index >= users.length) {
+            return;
+        }
+        User user = users[index];
+        if (user == null || user.getUserId() != targetUserId) {
+            return;
+        }
         sendMessageKick(index, message);
         handleUserRemoval(index);
         if (numPlayers <= 0 || !hasHumanPlayer()) {
@@ -684,6 +704,13 @@ public class FightWait {
             }
             notifyPlayerLeave(targetUserId);
         }
+    }
+
+    public synchronized void nextContinuousLevel(long matchId) {
+        if (matchId != currentMatchId || !started) {
+            return;
+        }
+        nextContinuousLevel();
     }
 
     public synchronized void nextContinuousLevel() {

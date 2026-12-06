@@ -1,0 +1,152 @@
+package com.teamobi.mobiarmy2.fight;
+
+import com.teamobi.mobiarmy2.app.ApplicationContext;
+import com.teamobi.mobiarmy2.constant.GameString;
+import com.teamobi.mobiarmy2.entity.EquipmentChest;
+import com.teamobi.mobiarmy2.entity.Room;
+import com.teamobi.mobiarmy2.entity.User;
+import com.teamobi.mobiarmy2.fight.bot.BotFactory;
+import com.teamobi.mobiarmy2.network.Message;
+import com.teamobi.mobiarmy2.network.MessageSender;
+import com.teamobi.mobiarmy2.service.ClanService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.lang.reflect.Field;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+class FightWaitKickRaceTest {
+
+    private MessageSender noopSender;
+
+    @BeforeEach
+    void setUp() {
+        noopSender = new MessageSender(null) {
+            @Override
+            public void sendTo(User user, Message ms) {
+            }
+        };
+        ApplicationContext.getInstance().registerBean(MessageSender.class, noopSender);
+        ApplicationContext.getInstance().registerBean(ClanService.class, new ClanService(null, null, null));
+    }
+
+    @AfterEach
+    void tearDown() {
+        ApplicationContext.getInstance().clearDependencies();
+    }
+
+    @Test
+    void handleKickPlayerIgnoresAlreadyLeftSlotAndWrongUser() throws Exception {
+        Room room = createContinuousBossRoom();
+        FightWait fw = room.getFightWaits()[0];
+
+        User u1 = createUser(1);
+        User u2 = createUser(2);
+        fw.addUser(u1);
+        fw.addUser(u2);
+        setField(fw, "started", true);
+        setField(fw, "currentMatchId", 10L);
+
+        // Người chơi u2 tự rời phòng trước khi FightManager.fightComplete() kịp chạy
+        fw.leaveTeam(u2.getUserId());
+        assertEquals(1, fw.getNumPlayers());
+        assertNull(fw.getUsers()[1]);
+
+        // fightComplete gọi handleKickPlayer cho slot 1 đã trống -> không được NPE và không trừ numPlayers
+        assertDoesNotThrow(() -> fw.handleKickPlayer(10L, u2.getUserId(), 1, GameString.PLAYER_ELIMINATED));
+        assertEquals(1, fw.getNumPlayers());
+        assertNotNull(fw.getUsers()[0]);
+
+        // Gọi handleKickPlayer với sai targetUserId tại slot 0 đang có u1 -> phải bỏ qua, không kick nhầm u1
+        assertDoesNotThrow(() -> fw.handleKickPlayer(10L, 999, 0, GameString.PLAYER_ELIMINATED));
+        assertEquals(1, fw.getNumPlayers());
+        assertEquals(u1, fw.getUsers()[0]);
+
+        fw.leaveTeam(u1.getUserId());
+    }
+
+    @Test
+    void staleMatchIdDoesNotPoisonContinuousLevelOrKickNewOccupant() throws Exception {
+        Room room = createContinuousBossRoom();
+        FightWait fw = room.getFightWaits()[0];
+
+        User u1 = createUser(1);
+        fw.addUser(u1);
+        setField(fw, "started", true);
+        setField(fw, "currentMatchId", 5L);
+
+        // Người chơi cuối rời phòng -> refreshFightWait() tăng currentMatchId lên 6, reset started=false, continuousLevel=0
+        fw.leaveTeam(u1.getUserId());
+        assertFalse(fw.isStarted());
+        assertFalse(fw.isFightWaitInvalid(), "Empty continuous room must remain joinable after reset");
+
+        // Callback muộn từ matchId = 5 không được tăng continuousLevel hay kick người mới vào
+        User newcomer = createUser(2);
+        fw.addUser(newcomer);
+
+        fw.nextContinuousLevel(5L);
+        fw.handleKickPlayer(5L, newcomer.getUserId(), 0, GameString.PLAYER_ELIMINATED);
+
+        assertEquals(FightWait.CONTINUOUS_MAPS[0], fw.getMapId(), "Stale matchId must not advance continuousLevel");
+        assertEquals(1, fw.getNumPlayers(), "Stale matchId must not kick newcomer");
+        assertEquals(newcomer, fw.getUsers()[0]);
+
+        fw.leaveTeam(newcomer.getUserId());
+    }
+
+    @Test
+    void continuousRedWinWithHumanAndBotDoesNotThrowOnSecondKick() throws Exception {
+        Room room = createContinuousBossRoom();
+        FightWait fw = room.getFightWaits()[0];
+
+        User human = createUser(1);
+        User bot = BotFactory.createBot(10, 0);
+        fw.addUser(human);
+        fw.addBot(bot);
+        setField(fw, "started", true);
+        setField(fw, "currentMatchId", 7L);
+
+        // Giả lập vòng lặp RED_WIN đuổi toàn bộ người chơi:
+        // Kick human ở slot 0 sẽ làm !hasHumanPlayer() -> gọi refreshFightWait() xóa luôn bot ở slot 1.
+        // Lần gọi thứ 2 cho bot ở slot 1 không được NPE.
+        assertDoesNotThrow(() -> {
+            fw.handleKickPlayer(7L, human.getUserId(), 0, GameString.PLAYER_ELIMINATED);
+            fw.handleKickPlayer(7L, bot.getUserId(), 1, GameString.PLAYER_ELIMINATED);
+        });
+        assertFalse(fw.isStarted());
+        assertEquals(0, fw.getNumPlayers());
+        assertFalse(fw.isFightWaitInvalid());
+    }
+
+    private Room createContinuousBossRoom() {
+        return new Room((byte) 0, (byte) 5, 100, 100, (byte) 30, (byte) 39,
+                null, true, (byte) 1, (byte) 8, (byte) 8, (byte) 0);
+    }
+
+    private User createUser(int id) {
+        User u = new User(null, noopSender);
+        u.setUserId(id);
+        u.setUsername("player" + id);
+        u.setActiveCharacterId((byte) 0);
+        u.setXu(10000);
+        u.setLevels(new int[10]);
+        u.setXps(new int[10]);
+        u.setPoints(new int[10]);
+        u.setAddedPoints(new short[10][5]);
+        u.setFightItems(new byte[36]);
+        u.setCharacterEquips(new EquipmentChest[10][6]);
+        return u;
+    }
+
+    private static void setField(Object target, String fieldName, Object value) throws Exception {
+        Field f = target.getClass().getDeclaredField(fieldName);
+        f.setAccessible(true);
+        f.set(target, value);
+    }
+}
