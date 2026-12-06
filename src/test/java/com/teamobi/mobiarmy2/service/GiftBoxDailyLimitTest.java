@@ -80,4 +80,102 @@ class GiftBoxDailyLimitTest {
         assertTrue(service.isOpeningGift(freshUser.getUserId()), "Teammate below limit must still open gift box");
         assertTrue(serverMessages.isEmpty(), "Should not send server notification when daily limit is reached");
     }
+
+    @Test
+    void cancelForPlayerClearsOpeningStateAndStopsEventWhenAllPlayersLeave() {
+        AtomicReference<LocalDate> fakeDate = new AtomicReference<>(LocalDate.of(2026, 12, 6));
+        GiftBoxService.resetDailyLimitsForTest(fakeDate::get);
+
+        MessageSender stubSender = new MessageSender(null) {
+            @Override
+            public void sendTo(User user, Message message) {
+            }
+        };
+
+        User u1 = new User(null, null);
+        u1.setUserId(301);
+        User u2 = new User(null, null);
+        u2.setUserId(302);
+        User u3 = new User(null, null);
+        u3.setUserId(303);
+
+        GiftBoxService service = new GiftBoxService(stubSender);
+        service.startGiftBoxOpening(List.of(u1, u2), 2);
+        assertTrue(service.isOpeningGift(301));
+        assertTrue(service.isOpeningGift(302));
+
+        // u1 thoát phòng -> chỉ hủy trạng thái của u1, u2 vẫn mở bình thường
+        service.cancelForPlayer(301);
+        assertFalse(service.isOpeningGift(301));
+        assertTrue(service.isOpeningGift(302));
+
+        // u2 thoát phòng -> kết thúc luôn sự kiện, có thể mở phiên mới ngay lập tức
+        service.cancelForPlayer(302);
+        assertFalse(service.isOpeningGift(302));
+
+        service.startGiftBoxOpening(List.of(u3), 2);
+        assertTrue(service.isOpeningGift(303), "New gift session must start immediately after previous players cancelled");
+    }
+
+    @Test
+    void cannotOpenMoreThanSixBoxesInRapidSuccession() throws Exception {
+        AtomicReference<LocalDate> fakeDate = new AtomicReference<>(LocalDate.of(2026, 12, 6));
+        GiftBoxService.resetDailyLimitsForTest(fakeDate::get);
+
+        // Nạp tối thiểu 4 phần tử cho FightItemManager để getRandomItem() không ném lỗi khi không có DB
+        int originalSize = com.teamobi.mobiarmy2.server.FightItemManager.FIGHT_ITEMS.size();
+        while (com.teamobi.mobiarmy2.server.FightItemManager.FIGHT_ITEMS.size() < 4) {
+            com.teamobi.mobiarmy2.server.FightItemManager.FIGHT_ITEMS.add(null);
+        }
+
+        try {
+            List<Message> sentMessages = new ArrayList<>();
+            MessageSender stubSender = new MessageSender(null) {
+                @Override
+                public void sendTo(User user, Message message) {
+                    sentMessages.add(message);
+                }
+            };
+
+            User user = new User(null, null) {
+                @Override
+                public void updateXu(int addXu) {
+                    setXu(getXu() + addXu);
+                }
+
+                @Override
+                public void updateXp(int addXp, boolean send) {
+                }
+
+                @Override
+                public void addSpecialItem(byte id, short quantity) {
+                }
+
+                @Override
+                public void updateFightItems(byte itemId, byte quantity) {
+                }
+            };
+            user.setUserId(401);
+            user.setXu(100_000);
+
+            GiftBoxService service = new GiftBoxService(stubSender);
+            service.startGiftBoxOpening(List.of(user), 2);
+            sentMessages.clear();
+
+            // Giả lập gửi liên tiếp 12 lệnh mở 12 ô trong cùng 1 tick
+            for (byte box = 0; box < 12; box++) {
+                service.openGiftBoxAfterFight(401, box);
+            }
+
+            // Phải tự đóng ngay sau ô thứ 6, chỉ trừ xu cho 4 ô trả phí (6 - 2 free = 4 * 1000)
+            assertFalse(service.isOpeningGift(401), "Gift session must close immediately after 6th box");
+            // 6 gói mở ô (byte 0) + 1 gói tổng kết các ô còn lại (byte -2) = 7 gói
+            assertEquals(7, sentMessages.size());
+        } finally {
+            while (com.teamobi.mobiarmy2.server.FightItemManager.FIGHT_ITEMS.size() > originalSize) {
+                com.teamobi.mobiarmy2.server.FightItemManager.FIGHT_ITEMS.remove(
+                        com.teamobi.mobiarmy2.server.FightItemManager.FIGHT_ITEMS.size() - 1);
+            }
+        }
+    }
 }

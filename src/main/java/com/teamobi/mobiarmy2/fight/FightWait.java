@@ -120,6 +120,7 @@ public class FightWait {
             mapId = CONTINUOUS_MAPS[continuousLevel];
         }
         countdownTimer.stop();
+        giftBoxService.stopGiftEvent();
         if (wasStarted) {
             // Hủy luồng trận đấu và mọi hẹn giờ chờ kết thúc của ván cũ khi phòng đã trống hẳn
             fightManager.abortGame();
@@ -533,6 +534,7 @@ public class FightWait {
     }
 
     public synchronized void leaveTeam(int userId) {
+        giftBoxService.cancelForPlayer(userId);
         if (started) {
             // Gửi bất đồng bộ sang luồng trận đấu, không gọi .get() để tránh deadlock với handleKickPlayer()
             fightManager.leaveGame(userId);
@@ -819,7 +821,7 @@ public class FightWait {
                 continue;
             }
             if (giftBoxService.isOpeningGift(user.getUserId())) {
-                messageSender.sendServerMessage(user, GameString.createOpeningGiftMessage(user.getUsername()));
+                messageSender.sendServerMessage(roomOwner, GameString.createOpeningGiftMessage(user.getUsername()));
                 return;
             }
         }

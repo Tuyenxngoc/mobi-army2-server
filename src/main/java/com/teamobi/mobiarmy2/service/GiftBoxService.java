@@ -331,7 +331,17 @@ public class GiftBoxService {
         sendGiftResults(state);
     }
 
-    private synchronized void stopGiftEvent() {
+    public synchronized void cancelForPlayer(int userId) {
+        GiftBoxState state = userGiftStates.remove(userId);
+        if (state != null) {
+            state.openingGift = false;
+        }
+        if (running && allPlayersDone()) {
+            stopGiftEvent();
+        }
+    }
+
+    public synchronized void stopGiftEvent() {
         if (giftTask != null) {
             giftTask.cancel(false);
             giftTask = null;
@@ -348,6 +358,16 @@ public class GiftBoxService {
 
         if (boxIndex == -2) {// Lệnh đóng mở quà
             finishForPlayer(state);
+            if (allPlayersDone()) {
+                stopGiftEvent();
+            }
+            return;
+        }
+        if (state.openedGiftCount >= MAX_OPENED_GIFTS) {
+            finishForPlayer(state);
+            if (allPlayersDone()) {
+                stopGiftEvent();
+            }
             return;
         }
         if (boxIndex < 0 || boxIndex >= state.giftOpened.length || state.giftOpened[boxIndex]) {// Kiểm tra chỉ số hợp lệ
@@ -361,6 +381,9 @@ public class GiftBoxService {
             user.updateXu(-XU_COST_PER_GIFT);
         } else {
             finishForPlayer(state);
+            if (allPlayersDone()) {
+                stopGiftEvent();
+            }
             return;
         }
 
@@ -380,6 +403,13 @@ public class GiftBoxService {
             messageSender.sendTo(user, ms);
         } catch (IOException e) {
             e.printStackTrace();
+        }
+
+        if (state.openedGiftCount >= MAX_OPENED_GIFTS) {
+            finishForPlayer(state);
+            if (allPlayersDone()) {
+                stopGiftEvent();
+            }
         }
     }
 }
