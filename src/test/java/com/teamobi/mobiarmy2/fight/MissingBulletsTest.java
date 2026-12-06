@@ -67,7 +67,8 @@ class MissingBulletsTest {
 
         assertTrue(passThrough.isCollected());
         assertEquals(150, passThrough.getX(), "Must pass through solid ground up to force/2 frames");
-        assertTrue(map.getHoles().isEmpty(), "Passing through ground must not trigger map collision");
+        assertFalse(map.getHoles().isEmpty(), "Passing through ground must dig tunnel holes matching client undergUpdate()");
+        assertTrue(map.getHoles().stream().allMatch(h -> h.holeType() == 25), "Tunnel holes must record bullet 25");
 
         // Đặt mục tiêu đứng sau tường ở (140, 150) -> đạn xuyên đất dừng lại khi trúng mục tiêu
         User enemyUser = new User(null, null);

@@ -32,6 +32,9 @@ public class MapTile {
     }
 
     public boolean isCollision(short x, short y) {
+        if (image == null || image.getPixelData() == null) {
+            return false;
+        }
         return (Utils.inRegion(x, y, this.x, this.y, image.getWidth(), image.getHeight()))
                 && Utils.isNotAlpha(this.getARGB(x - this.x, y - this.y));
     }
@@ -46,11 +49,14 @@ public class MapTile {
      * @return true if at least one pixel of the tile was modified
      */
     public boolean collision(int bx, int by, Bullet bullet) {
+        if (!this.collision || image == null || image.getPixelData() == null) {
+            return false;
+        }
         ImageData bulletHoleImage = EffectManager.getHoleImageByBulletId(bullet.getBullId());
         int w = bulletHoleImage.getWidth();
         int h = bulletHoleImage.getHeight();
         int[] argbS = bulletHoleImage.getPixelData();
-        if (!this.collision || !Utils.intersectRegions(bx - w / 2, by - h / 2, w, h, this.x, this.y, image.getWidth(), image.getHeight())) {
+        if (!Utils.intersectRegions(bx - w / 2, by - h / 2, w, h, this.x, this.y, image.getWidth(), image.getHeight())) {
             return false;
         }
         boolean changed = false;

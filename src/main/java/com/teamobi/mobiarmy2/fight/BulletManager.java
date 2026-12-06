@@ -91,10 +91,13 @@ public class BulletManager {
         Iterator<BomHenGio> it = activeBombs.iterator();
         while (it.hasNext()) {
             BomHenGio bom = it.next();
+            boolean onGround = bom.updateYPosition(fightMapManager);
             bom.count--;
             if (bom.count <= 1) {
                 it.remove();
-                handleCollision((short) bom.X, (short) bom.Y, bom.bull);
+                if (onGround) {
+                    handleCollision((short) bom.X, (short) bom.Y, bom.bull);
+                }
                 if (fm != null) {
                     fm.sendBombExplode(bom.id);
                 }

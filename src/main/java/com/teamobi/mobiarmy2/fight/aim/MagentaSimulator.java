@@ -1,5 +1,6 @@
 package com.teamobi.mobiarmy2.fight.aim;
 
+import com.teamobi.mobiarmy2.fight.Bullet;
 import com.teamobi.mobiarmy2.util.Utils;
 
 /**
@@ -43,7 +44,7 @@ public final class MagentaSimulator implements TrajectorySimulator {
         int mapHeight = request.mapHeight();
 
         for (int frame = 1; frame <= HARD_FRAME_LIMIT; frame++) {
-            if (x < -200 || x > mapWidth + 200 || y > mapHeight + 200) {
+            if (Bullet.isOutOfBounds((byte) 49, x, y, mapWidth, mapHeight)) {
                 break;
             }
 

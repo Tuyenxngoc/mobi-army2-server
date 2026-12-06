@@ -2,6 +2,7 @@ package com.teamobi.mobiarmy2.fight.bullet;
 
 import com.teamobi.mobiarmy2.fight.Bullet;
 import com.teamobi.mobiarmy2.fight.BulletManager;
+import com.teamobi.mobiarmy2.fight.FightMapManager;
 import com.teamobi.mobiarmy2.fight.Player;
 
 public class ItemTenLua extends Bullet {
@@ -25,6 +26,13 @@ public class ItemTenLua extends Bullet {
             bulletManager.addBullet(new Bullet(bulletManager, (byte) 27, baseDamage, player, x + 18, y - 20, 2, -1, 15, 60));
             bulletManager.addBullet(new Bullet(bulletManager, (byte) 27, baseDamage, player, x + 17, y - 20, -3, -1, 15, 60));
             bulletManager.addBullet(new Bullet(bulletManager, (byte) 27, baseDamage, player, x + 16, y - 23, 3, -2, 15, 60));
+        }
+        // Client (Bullet.explode case 26) luôn gọi makeHole tại điểm kết thúc viên mẹ trong biên map
+        if (isCollected) {
+            FightMapManager map = bulletManager.getFightMapManager();
+            if (!isOutOfBounds(bullId, x, y, map.getWidth(), map.getHeight())) {
+                map.collision(x, y, this);
+            }
         }
     }
 }

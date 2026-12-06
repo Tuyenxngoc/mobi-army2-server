@@ -1,5 +1,6 @@
 package com.teamobi.mobiarmy2.fight.aim;
 
+import com.teamobi.mobiarmy2.fight.Bullet;
 import com.teamobi.mobiarmy2.util.Utils;
 
 /**
@@ -41,7 +42,7 @@ public final class ParabolicSimulator implements TrajectorySimulator {
         int mapHeight = request.mapHeight();
 
         for (int frame = 1; frame <= HARD_FRAME_LIMIT; frame++) {
-            if (x < -200 || x > mapWidth + 200 || y > mapHeight + 200) {
+            if (Bullet.isOutOfBounds((byte) 0, x, y, mapWidth, mapHeight)) {
                 break;
             }
 
@@ -79,7 +80,7 @@ public final class ParabolicSimulator implements TrajectorySimulator {
             }
 
             // Cắt tỉa sớm: ra khỏi biên map hoặc đang rơi xuống và đã vượt quá mục tiêu
-            if (nx < -200 || nx > mapWidth + 200 || ny > mapHeight + 200) {
+            if (Bullet.isOutOfBounds((byte) 0, nx, ny, mapWidth, mapHeight)) {
                 break;
             }
             if (wy >= 0 && vy > 0 && ny > request.targetY() + request.targetHalfH() + 40) {

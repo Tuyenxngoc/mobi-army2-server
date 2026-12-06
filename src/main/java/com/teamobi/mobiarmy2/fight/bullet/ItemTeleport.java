@@ -2,6 +2,7 @@ package com.teamobi.mobiarmy2.fight.bullet;
 
 import com.teamobi.mobiarmy2.fight.Bullet;
 import com.teamobi.mobiarmy2.fight.BulletManager;
+import com.teamobi.mobiarmy2.fight.FightMapManager;
 import com.teamobi.mobiarmy2.fight.Player;
 
 public class ItemTeleport extends Bullet {
@@ -16,7 +17,10 @@ public class ItemTeleport extends Bullet {
     public void update() {
         super.update();
         if (isCollected) {
-            player.setXY(x, y);
+            FightMapManager map = bulletManager.getFightMapManager();
+            if (x >= -100 && x <= map.getWidth() + 100 && y <= map.getHeight() + 100) {
+                player.setXY(x, y);
+            }
         }
     }
 }

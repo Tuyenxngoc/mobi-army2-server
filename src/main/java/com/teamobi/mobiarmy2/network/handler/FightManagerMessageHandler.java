@@ -4,6 +4,7 @@ import com.teamobi.mobiarmy2.constant.Cmd;
 import com.teamobi.mobiarmy2.constant.GameString;
 import com.teamobi.mobiarmy2.constant.UserState;
 import com.teamobi.mobiarmy2.fight.MapHole;
+import com.teamobi.mobiarmy2.fight.MapHoleVerifier;
 import com.teamobi.mobiarmy2.fight.TrainingManager;
 import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.Session;
@@ -16,7 +17,6 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
@@ -66,17 +66,7 @@ public class FightManagerMessageHandler extends BaseMessageHandler {
         if (us().getState() != UserState.FIGHTING || fm() == null) {
             return;
         }
-        DataInputStream dis = ms.reader();
-        // Client ghi size bằng writeByte; đọc không dấu để không bị âm nếu danh sách tích lũy vượt 127
-        int count = dis.readUnsignedByte();
-        List<MapHole> holes = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) {
-            short tileIndex = dis.readShort();
-            short x = dis.readShort();
-            short y = dis.readShort();
-            byte holeType = dis.readByte();
-            holes.add(new MapHole(tileIndex, x, y, holeType));
-        }
+        List<MapHole> holes = MapHoleVerifier.parseClientHoles(ms.reader());
         fm().checkClientHoles(us().getUserId(), holes);
     }
 

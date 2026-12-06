@@ -2,6 +2,7 @@ package com.teamobi.mobiarmy2.server;
 
 import com.teamobi.mobiarmy2.constant.GameConstants;
 import com.teamobi.mobiarmy2.fight.ImageData;
+import com.teamobi.mobiarmy2.fight.MapHole;
 import com.teamobi.mobiarmy2.util.ImageUtils;
 
 import java.io.IOException;
@@ -30,18 +31,7 @@ public class EffectManager {
     }
 
     public static byte getHoleIndexByBulletId(byte bullId) {
-        return switch (bullId) {
-            case 1, 27 -> 1;
-            case 11, 17, 18, 19, 21, 44 -> 2;
-            case 0, 32, 24, 48, 52 -> 3;
-            case 10 -> 4;
-            case 9 -> 5;
-            case 6, 12 -> 6;
-            case 7, 31, 37, 15, 22, 42, 43, 45, 57 -> 7;
-            case 25, 47 -> 8;
-            case 3 -> 9;
-            default -> 0;
-        };
+        return MapHole.holeMaskIndex(bullId);
     }
 
     public static ImageData getHoleImageByBulletId(byte bulletId) {

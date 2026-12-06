@@ -283,21 +283,26 @@ public class Player {
             this.y = y;
             return;
         }
-        while (this.x != x || this.y != y) {
+        while (!this.isDead && (this.x != x || this.y != y)) {
             short preX = this.x;
             short preY = this.y;
+            int step = this.isDoubleSpeed ? 2 : 1;
+            int remainingX = Math.abs(x - this.x);
 
-            // Di chuyển ngang tới X mục tiêu
-            if (this.x < x) {
-                move(true);
-            } else if (this.x > x) {
-                move(false);
+            // Chỉ bước ngang khi khoảng cách còn lại đủ ít nhất 1 bước (tránh dao động qua lại đốt sạch stamina khi đi x2 khoảng lẻ)
+            if (remainingX >= step) {
+                if (this.x < x) {
+                    move(true);
+                } else {
+                    move(false);
+                }
             } else {
-                // Nếu X đã khớp nhưng Y chưa khớp (rơi thẳng đứng)
+                // Đã khớp X (hoặc lệch < 1 bước) -> chỉ kiểm tra rơi thẳng đứng rồi thoát
                 updateYPosition();
+                return;
             }
 
-            // Nếu không di chuyển được nữa (vướng tường hoặc đã chạm đất) thì thoát
+            // Nếu không di chuyển được nữa (vướng tường, đóng băng, hết stamina hoặc đã chạm đất) thì thoát
             if (preX == this.x && preY == this.y) {
                 return;
             }
@@ -306,7 +311,7 @@ public class Player {
 
     private void move(boolean addX) {
         FightMapManager mapManager = fightManager.getFightMapManager();
-        if (this.freezeCount > 0) {
+        if (this.isDead || this.freezeCount > 0) {
             return;
         }
         byte step = 1;
@@ -525,8 +530,8 @@ public class Player {
     }
 
     public synchronized void setXY(short x, short y) {
-        if (x >= 0 && x < fightManager.getFightMapManager().getWidth()
-                && y < fightManager.getFightMapManager().getHeight()) {
+        if (x >= 0 && x <= fightManager.getFightMapManager().getWidth()
+                && y <= fightManager.getFightMapManager().getHeight()) {
             this.x = x;
             this.y = y;
         }

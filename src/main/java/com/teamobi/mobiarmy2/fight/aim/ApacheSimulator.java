@@ -1,5 +1,6 @@
 package com.teamobi.mobiarmy2.fight.aim;
 
+import com.teamobi.mobiarmy2.fight.Bullet;
 import com.teamobi.mobiarmy2.util.Utils;
 
 /**
@@ -52,7 +53,7 @@ public final class ApacheSimulator implements TwoStageSimulator {
         int mapHeight = request.mapHeight();
 
         for (int frame = 1; frame <= HARD_FRAME_LIMIT; frame++) {
-            if (x < -200 || x > mapWidth + 200 || y > mapHeight + 200) {
+            if (Bullet.isOutOfBounds((byte) 17, x, y, mapWidth, mapHeight)) {
                 break;
             }
 
@@ -130,7 +131,7 @@ public final class ApacheSimulator implements TwoStageSimulator {
         ShotSolution best = null;
 
         for (int frame = 1; frame <= MAX_FORCE2; frame++) {
-            if (x < -200 || x > mapWidth + 200 || y > mapHeight + 200) {
+            if (Bullet.isOutOfBounds((byte) 17, x, y, mapWidth, mapHeight)) {
                 break;
             }
 
@@ -258,7 +259,7 @@ public final class ApacheSimulator implements TwoStageSimulator {
         int mapHeight = request.mapHeight();
 
         for (int f = 1; f <= HARD_FRAME_LIMIT; f++) {
-            if (x < -200 || x > mapWidth + 200 || y > mapHeight + 200) {
+            if (Bullet.isOutOfBounds((byte) 17, x, y, mapWidth, mapHeight)) {
                 break;
             }
 

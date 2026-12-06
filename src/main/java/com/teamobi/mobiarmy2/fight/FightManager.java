@@ -362,6 +362,11 @@ public class FightManager implements IFightManager {
                 sendMessageUpdateXY(player.getIndex());
             }
 
+            // Nếu bước đi bị chặn (tường, hết stamina, đóng băng, lệch bước x2), kéo riêng client gửi về đúng vị trí server
+            if (!player.isDead() && (player.getX() != x || player.getY() != y)) {
+                sendUpdateCoordinatesTo(player.getUser(), player.getIndex());
+            }
+
             // Nếu người chơi chết trong lượt của mình (rơi vực), chuyển lượt ngay lập tức
             if (player.isDead()) {
                 hasActionInTurn = true;
@@ -400,10 +405,10 @@ public class FightManager implements IFightManager {
                 return;
             }
 
-            // Đồng bộ tọa độ
-            player.updateXY(x, y);
+            // Cmd 53 (UPDATE_XY) chỉ đồng bộ rơi thẳng đứng (Y), không cho di chuyển ngang ngoài lượt
+            player.updateYPosition();
 
-            // Gửi message cập nhật tọa độ
+            // Gửi message cập nhật tọa độ thực tế trên server để kéo client về đúng vị trí
             sendUpdateCoordinates(player.getIndex());
 
             // Nếu người chơi chết trong lượt của mình (rơi vực), chuyển lượt ngay lập tức
@@ -630,6 +635,9 @@ public class FightManager implements IFightManager {
     }
 
     private void sendPoisonUpdate(byte index) {
+        if (fightWait == null) {
+            return;
+        }
         try {
             Message ms = new Message(Cmd.POISON);
             DataOutputStream ds = ms.writer();
@@ -642,6 +650,9 @@ public class FightManager implements IFightManager {
     }
 
     private void sendEyeSmokeUpdate(byte type, byte index) {
+        if (fightWait == null) {
+            return;
+        }
         try {
             Message ms = new Message(Cmd.EYE_SMOKE);
             DataOutputStream ds = ms.writer();
@@ -655,6 +666,9 @@ public class FightManager implements IFightManager {
     }
 
     private void sendFreezeUpdate(byte type, byte index) {
+        if (fightWait == null) {
+            return;
+        }
         try {
             Message ms = new Message(Cmd.FREEZE);
             DataOutputStream ds = ms.writer();
@@ -696,18 +710,36 @@ public class FightManager implements IFightManager {
     }
 
     public void sendUpdateCoordinates(byte index) {
+        if (fightWait == null) {
+            return;
+        }
         try {
-            Player player = players[index];
-            Message ms = new Message(Cmd.UPDATE_XY);
-            DataOutputStream ds = ms.writer();
-            ds.writeByte(index);
-            ds.writeShort(player.getX());
-            ds.writeShort(player.getY());
-            ds.flush();
-            fightWait.sendToTeam(ms);
+            fightWait.sendToTeam(buildUpdateCoordinatesMessage(index));
         } catch (IOException e) {
             e.printStackTrace();
         }
+    }
+
+    private void sendUpdateCoordinatesTo(User user, byte index) {
+        if (user == null || messageSender == null) {
+            return;
+        }
+        try {
+            messageSender.sendTo(user, buildUpdateCoordinatesMessage(index));
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private Message buildUpdateCoordinatesMessage(byte index) throws IOException {
+        Player player = players[index];
+        Message ms = new Message(Cmd.UPDATE_XY);
+        DataOutputStream ds = ms.writer();
+        ds.writeByte(index);
+        ds.writeShort(player.getX());
+        ds.writeShort(player.getY());
+        ds.flush();
+        return ms;
     }
 
     private void sendAngryUpdate(byte index) {
@@ -869,6 +901,9 @@ public class FightManager implements IFightManager {
     }
 
     public void sendMessageUpdateXY(int index) {
+        if (fightWait == null) {
+            return;
+        }
         try {
             Player player = players[index];
             Message ms = new Message(Cmd.MOVE_ARMY);

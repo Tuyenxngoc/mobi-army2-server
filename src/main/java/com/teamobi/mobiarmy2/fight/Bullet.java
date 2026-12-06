@@ -87,6 +87,15 @@ public class Bullet {
     }
 
     /**
+     * Checks whether a projectile has left the active bounds, matching client {@code Bullet.fixedUpdate()}
+     * ({@code ±500} horizontally for Chicky bullet 19, {@code ±100} horizontally for all other bullets, and {@code +100} below map height).
+     */
+    public static boolean isOutOfBounds(byte bullId, int x, int y, int mapWidth, int mapHeight) {
+        int marginX = (bullId == 19) ? 500 : 100;
+        return x < -marginX || x > mapWidth + marginX || y > mapHeight + 100;
+    }
+
+    /**
      * Logic cập nhật đạn: add tọa độ, cập nhật gia tốc, tăng x, y
      */
     public void update() {
@@ -94,9 +103,9 @@ public class Bullet {
         frame++;
         trajectory.add(new Point(x, y));
 
-        // Kiểm tra đạn bay ra ngoài map
+        // Kiểm tra đạn bay ra ngoài map (khớp biên ±100 / ±500 của client)
         FightMapManager fightMapManager = bulletManager.getFightMapManager();
-        if ((x < -200) || (x > fightMapManager.getWidth() + 200) || (y > fightMapManager.getHeight() + 200)) {
+        if (isOutOfBounds(bullId, x, y, fightMapManager.getWidth(), fightMapManager.getHeight())) {
             isCollected = true;
             return;
         }

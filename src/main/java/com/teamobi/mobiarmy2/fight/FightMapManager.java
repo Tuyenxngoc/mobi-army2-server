@@ -61,26 +61,30 @@ public class FightMapManager {
         offset += 2;
         height = Utils.getShort(mapData, offset);
         offset += 2;
-        byte count = mapData[offset++];
+        int count = mapData[offset++] & 0xFF;
 
         for (int i = 0; i < count; i++) {
-            int brickId = mapData[offset];
+            int brickId = mapData[offset] & 0xFF;
+            short tileX = Utils.getShort(mapData, offset + 1);
+            short tileY = Utils.getShort(mapData, offset + 3);
+            offset += 5;
 
             MapBrick mapBrick = MapManager.loadMapBrick(brickId);
             if (mapBrick == null) {
+                // Giữ đúng vị trí chỉ số tile để khớp 1-1 với CMap.index trên client
+                mapTiles.add(new MapTile(brickId, tileX, tileY, null, false));
                 continue;
             }
 
             MapTile mapTile = new MapTile(
                     brickId,
-                    Utils.getShort(mapData, offset + 1),
-                    Utils.getShort(mapData, offset + 3),
+                    tileX,
+                    tileY,
                     mapBrick.getImage(),
                     MapManager.isCollision(brickId)
             );
 
             mapTiles.add(mapTile);
-            offset += 5;
         }
 
         int playerPointCount = mapData[offset++];

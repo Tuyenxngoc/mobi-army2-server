@@ -42,14 +42,17 @@ public class ItemXuyenDat extends Bullet {
         trajectory.add(new Point(x, y));
 
         FightMapManager map = bulletManager.getFightMapManager();
-        if (x < -100 || x > map.getWidth() + 100 || y > map.getHeight() + 200) {
-            trajectory.add(new Point(x, y));
-            isCollected = true;
-            return;
+        // Khớp Bullet.undergUpdate() trên client: mỗi frame nằm trong đất đều đào lỗ 14x12 (mask 8)
+        if (map.isCollision(x, y)) {
+            map.collision(x, y, this);
         }
 
-        if (frame >= maxFrames) {
-            trajectory.add(new Point(x, y));
+        // Khớp điều kiện kết thúc trên client: ra khỏi vùng [0..width] x [100..height] hoặc hết thời gian bay
+        if (x < 0 || x > map.getWidth() || y > map.getHeight() || y < 100 || frame >= maxFrames) {
+            if (x >= -100 && x <= map.getWidth() + 100 && y <= map.getHeight() + 100) {
+                // Client gọi explode(4)/explode(11) -> makeHole thêm 1 lần tại điểm cuối
+                map.collision(x, y, this);
+            }
             isCollected = true;
             return;
         }
