@@ -14,7 +14,12 @@ public class GiftBoxFalling extends Boss {
         throw new UnsupportedOperationException("Cannot call nextTurn from GiftBoxFalling!");
     }
 
+    @Override
+    public boolean shouldCollide() {
+        return !isDead;
+    }
+
     public Reward getRandomReward() {
-        return null;
+        return GiftBox.createRandomReward();
     }
 }

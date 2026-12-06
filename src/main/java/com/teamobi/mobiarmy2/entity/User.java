@@ -266,7 +266,7 @@ public class User {
     }
 
     public synchronized void addEquipment(EquipmentChest addEquipment) {
-        if (addEquipment == null) {
+        if (bot || addEquipment == null) {
             return;
         }
 
@@ -304,7 +304,9 @@ public class User {
             ds.writeByte(addEquipment.getEquipment().isDisguise() ? 1 : 0);
             ds.writeByte(addEquipment.getVipLevel());
             ds.flush();
-            messageSender.sendTo(this, ms);
+            if (messageSender != null) {
+                messageSender.sendTo(this, ms);
+            }
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -316,6 +318,9 @@ public class User {
             List<SpecialItemChest> addItems,
             List<SpecialItemChest> removeItems
     ) {
+        if (bot) {
+            return;
+        }
         try {
             ByteArrayOutputStream bas = new ByteArrayOutputStream();
             DataOutputStream ds = new DataOutputStream(bas);
@@ -400,7 +405,9 @@ public class User {
             ds.writeByte(updateQuantity);
             ds.write(bas.toByteArray());
             ds.flush();
-            messageSender.sendTo(this, ms);
+            if (messageSender != null) {
+                messageSender.sendTo(this, ms);
+            }
         } catch (IOException e) {
             e.printStackTrace();
         }

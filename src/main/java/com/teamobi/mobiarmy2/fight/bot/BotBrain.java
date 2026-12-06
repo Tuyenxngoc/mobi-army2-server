@@ -5,6 +5,8 @@ import com.teamobi.mobiarmy2.fight.BulletFactory;
 import com.teamobi.mobiarmy2.fight.FightMapManager;
 import com.teamobi.mobiarmy2.fight.IFightManager;
 import com.teamobi.mobiarmy2.fight.Player;
+import com.teamobi.mobiarmy2.fight.boss.GiftBox;
+import com.teamobi.mobiarmy2.fight.boss.GiftBoxFalling;
 import com.teamobi.mobiarmy2.fight.aim.AimRequest;
 import com.teamobi.mobiarmy2.fight.aim.AimSolver;
 import com.teamobi.mobiarmy2.fight.aim.BulletProfile;
@@ -104,7 +106,7 @@ public final class BotBrain {
 
         for (int i = 0; i < total; i++) {
             Player p = players[i];
-            if (p == null || p == bot || p.isDead()) {
+            if (p == null || p == bot || p.isDead() || p instanceof GiftBox || p instanceof GiftBoxFalling) {
                 continue;
             }
             if (isBossRoom) {

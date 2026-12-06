@@ -66,6 +66,12 @@ public class FightManager implements IFightManager {
     public static final int POISON_DAMAGE_PER_TURN = 150;
     public static final long MIN_GIFT_BOX_DURATION_MS = 60_000L;
     public static final int MIN_GIFT_BOX_SHOTS_PER_TEAM = 2;
+    public static final int MAX_GIFT_BOXES_PER_MATCH = 2;
+    public static final int GIFT_BOX_MIN_TURN = 3;
+    public static final int GIFT_BOX_SPAWN_COOLDOWN_TURNS = 3;
+    public static final int GIFT_BOX_SPAWN_CHANCE_PERCENT = 25;
+    private static final int GIFT_BOX_SPAWN_MAX_ATTEMPTS = 24;
+    private static final int GIFT_BOX_MIN_MAP_SIZE = 160;
 
     private final FightWait fightWait;
 
@@ -103,6 +109,8 @@ public class FightManager implements IFightManager {
     private int noDamageTurns = 0;
     private int blueShotCount = 0;
     private int redShotCount = 0;
+    private int giftBoxSpawnedCount = 0;
+    private int lastGiftBoxSpawnTurn = 0;
     private final int[] previousPlayerHp = new int[MAX_USER_FIGHT];
     @Getter
     private FightPhase phase = FightPhase.NOT_STARTED;
@@ -492,6 +500,8 @@ public class FightManager implements IFightManager {
         noDamageTurns = 0;
         blueShotCount = 0;
         redShotCount = 0;
+        giftBoxSpawnedCount = 0;
+        lastGiftBoxSpawnTurn = 0;
         Arrays.fill(previousPlayerHp, -1);
         phase = FightPhase.NOT_STARTED;
         currentMatch = null;
@@ -791,7 +801,7 @@ public class FightManager implements IFightManager {
             ds.writeInt(money);
             ds.writeInt(user.getXu());
             ds.flush();
-            fightWait.sendToTeam(ms);
+            broadcastToTeam(ms);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -881,17 +891,21 @@ public class FightManager implements IFightManager {
                     ds.writeUTF(equip.getName());
                 }
 
-                // xp
-                case 3 -> ds.writeByte(reward.getXp());
+                // xp (client đọc signed byte nên clamp về <= 127)
+                case 3 -> ds.writeByte((byte) Math.min(reward.getXp(), Byte.MAX_VALUE));
 
-                // notification
+                // notification (client hiển thị "+ " + text, không tự ghép tên người chơi/số lượng)
                 case 4 -> {
                     SpecialItemChest specialItem = reward.getSpecialItem();
-                    ds.writeUTF(specialItem.getItem().getName());
+                    String username = player.getUser() != null ? player.getUser().getUsername() : "";
+                    String displayText = username.isEmpty()
+                            ? String.format("%dx %s", specialItem.getQuantity(), specialItem.getItem().getName())
+                            : String.format("%dx %s (%s)", specialItem.getQuantity(), specialItem.getItem().getName(), username);
+                    ds.writeUTF(displayText);
                 }
             }
             ds.flush();
-            fightWait.sendToTeam(ms);
+            broadcastToTeam(ms);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -1398,6 +1412,9 @@ public class FightManager implements IFightManager {
         // Cập nhật số cup nhận được
         updateCupPlayers();
 
+        // Trao quà hộp quà trong trận (chạy sau hiệu ứng đạn và trước khi kiểm tra kết thúc trận)
+        processPlayerRewards();
+
         // Theo dõi số lượt liên tiếp không có sát thương (chống câu giờ trong PvP)
         updateNoDamageTurns();
 
@@ -1472,6 +1489,9 @@ public class FightManager implements IFightManager {
                 }
             }
         }
+
+        // Spawn hộp quà ngẫu nhiên trong PvP (nếu đủ điều kiện)
+        maybeSpawnGiftBox();
 
         // Spawn boss nếu có
         spawnBosses(pendingBosses);
@@ -1645,6 +1665,248 @@ public class FightManager implements IFightManager {
         }
 
         sendMssAddBosses(addedBosses);
+    }
+
+    /**
+     * Trao phần thưởng hộp quà đang chờ cho người chơi và gửi thông báo {@link Cmd#GIFT}.
+     */
+    void processPlayerRewards() {
+        for (int i = 0; i < MAX_USER_FIGHT; i++) {
+            Player player = players[i];
+            if (player == null) {
+                continue;
+            }
+            List<Reward> rewards = player.getRewards();
+            if (rewards == null || rewards.isEmpty()) {
+                continue;
+            }
+            User user = player.getUser();
+            if (user == null || player.isBot()) {
+                rewards.clear();
+                continue;
+            }
+
+            List<Reward> pending = new ArrayList<>(rewards);
+            rewards.clear();
+            for (Reward reward : pending) {
+                if (reward == null) {
+                    continue;
+                }
+                if (applyPlayerReward(player, user, reward)) {
+                    sendRewardMessage(player, reward);
+                }
+            }
+        }
+    }
+
+    private boolean applyPlayerReward(Player player, User user, Reward reward) {
+        switch (reward.getType()) {
+            case 0 -> {
+                if (reward.getXu() <= 0) {
+                    return false;
+                }
+                user.updateXu(reward.getXu());
+                sendMoneyUpdate(player, reward.getXu());
+                return true;
+            }
+            case 1 -> {
+                if (reward.getQuantity() <= 0) {
+                    return false;
+                }
+                user.updateFightItems(reward.getItemIndex(), (byte) reward.getQuantity());
+                return true;
+            }
+            case 2 -> {
+                if (reward.getEquip() == null || reward.getEquip().getEquipment() == null) {
+                    return false;
+                }
+                user.addEquipment(reward.getEquip());
+                return true;
+            }
+            case 3 -> {
+                if (reward.getXp() <= 0) {
+                    return false;
+                }
+                user.updateXp(reward.getXp(), false);
+                return true;
+            }
+            case 4 -> {
+                if (reward.getSpecialItem() == null || reward.getSpecialItem().getItem() == null
+                        || reward.getSpecialItem().getQuantity() <= 0) {
+                    return false;
+                }
+                user.updateInventory(null, null, List.of(reward.getSpecialItem()), null);
+                return true;
+            }
+            default -> {
+                return false;
+            }
+        }
+    }
+
+    /**
+     * Spawn ngẫu nhiên 1 hộp quà ({@link GiftBox} hoặc {@link GiftBoxFalling}) trong chế độ PvP.
+     * Quy tắc: chỉ PvP (gồm cả trận có Bot), tối đa {@link #MAX_GIFT_BOXES_PER_MATCH} hộp/trận,
+     * mỗi lúc tối đa 1 hộp đang sống trên map, bắt đầu từ lượt {@link #GIFT_BOX_MIN_TURN},
+     * cách lần spawn trước ít nhất {@link #GIFT_BOX_SPAWN_COOLDOWN_TURNS} lượt, xác suất
+     * {@link #GIFT_BOX_SPAWN_CHANCE_PERCENT}% mỗi lượt.
+     */
+    void maybeSpawnGiftBox() {
+        if (isBossRoom()) {
+            return;
+        }
+        if (turnCount < GIFT_BOX_MIN_TURN || giftBoxSpawnedCount >= MAX_GIFT_BOXES_PER_MATCH) {
+            return;
+        }
+        if (giftBoxSpawnedCount > 0 && (turnCount - lastGiftBoxSpawnTurn) < GIFT_BOX_SPAWN_COOLDOWN_TURNS) {
+            return;
+        }
+        if (totalPlayers + pendingBosses.size() >= MAX_ELEMENT_FIGHT) {
+            return;
+        }
+        if (hasAliveGiftBox()) {
+            return;
+        }
+        if (fightMapManager.getWidth() < GIFT_BOX_MIN_MAP_SIZE || fightMapManager.getHeight() < GIFT_BOX_MIN_MAP_SIZE) {
+            return;
+        }
+        if (!rollGiftBoxSpawnChance()) {
+            return;
+        }
+
+        Boss giftBox = createRandomGiftBoxBoss();
+        if (giftBox == null) {
+            return;
+        }
+        pendingBosses.add(giftBox);
+        giftBoxSpawnedCount++;
+        lastGiftBoxSpawnTurn = turnCount;
+    }
+
+    boolean rollGiftBoxSpawnChance() {
+        return RandomUtil.nextInt(100) < GIFT_BOX_SPAWN_CHANCE_PERCENT;
+    }
+
+    boolean pickFallingGiftBoxType() {
+        return RandomUtil.nextBoolean();
+    }
+
+    private boolean hasAliveGiftBox() {
+        for (int i = MAX_USER_FIGHT; i < totalPlayers; i++) {
+            Player p = players[i];
+            if (p != null && !p.isDead() && (p instanceof GiftBox || p instanceof GiftBoxFalling)) {
+                return true;
+            }
+        }
+        for (Boss pending : pendingBosses) {
+            if (pending instanceof GiftBox || pending instanceof GiftBoxFalling) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Boss createRandomGiftBoxBoss() {
+        boolean preferFalling = pickFallingGiftBoxType();
+        if (preferFalling) {
+            short[] pos = findFallingGiftBoxPosition();
+            if (pos != null) {
+                return new GiftBoxFalling(this, pos[0], pos[1]);
+            }
+            short[] flyingPos = findFlyingGiftBoxPosition();
+            return flyingPos != null ? new GiftBox(this, flyingPos[0], flyingPos[1]) : null;
+        } else {
+            short[] pos = findFlyingGiftBoxPosition();
+            if (pos != null) {
+                return new GiftBox(this, pos[0], pos[1]);
+            }
+            short[] fallingPos = findFallingGiftBoxPosition();
+            return fallingPos != null ? new GiftBoxFalling(this, fallingPos[0], fallingPos[1]) : null;
+        }
+    }
+
+    private short[] findFallingGiftBoxPosition() {
+        short mapWidth = fightMapManager.getWidth();
+        short mapHeight = fightMapManager.getHeight();
+        int minX = 60;
+        int maxX = mapWidth - 60;
+        if (minX >= maxX || mapHeight <= 60) {
+            return null;
+        }
+
+        for (int attempt = 0; attempt < GIFT_BOX_SPAWN_MAX_ATTEMPTS; attempt++) {
+            short x = (short) RandomUtil.nextInt(minX, maxX);
+            for (short y = 35; y < mapHeight - 20; y++) {
+                if (!fightMapManager.isCollision(x, y)) {
+                    continue;
+                }
+                if (isClearAbove(x, y, 30) && !isNearAlivePlayer(x, y, 36)) {
+                    return new short[]{x, y};
+                }
+                // Đụng khối đất không trống phía trên -> thử cột X khác
+                break;
+            }
+        }
+        return null;
+    }
+
+    private short[] findFlyingGiftBoxPosition() {
+        short mapWidth = fightMapManager.getWidth();
+        short mapHeight = fightMapManager.getHeight();
+        int minX = 80;
+        int maxX = mapWidth - 80;
+        int minY = 60;
+        int maxY = Math.max(minY, Math.min(220, mapHeight / 2));
+        if (minX >= maxX) {
+            return null;
+        }
+
+        for (int attempt = 0; attempt < GIFT_BOX_SPAWN_MAX_ATTEMPTS; attempt++) {
+            short x = (short) RandomUtil.nextInt(minX, maxX);
+            short y = (short) RandomUtil.nextInt(minY, maxY);
+            if (isClearBoxRegion(x, y, 30, 30) && !isNearAlivePlayer(x, y, 40)) {
+                return new short[]{x, y};
+            }
+        }
+        return null;
+    }
+
+    private boolean isClearAbove(short x, short groundY, int clearanceHeight) {
+        int topY = Math.max(0, groundY - clearanceHeight);
+        for (int py = groundY - 1; py >= topY; py--) {
+            if (fightMapManager.isCollision(x, (short) py)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isClearBoxRegion(short centerX, short bottomY, int width, int height) {
+        int halfW = width / 2;
+        for (int dx = -halfW; dx <= halfW; dx += 10) {
+            for (int dy = 0; dy <= height; dy += 10) {
+                if (fightMapManager.isCollision((short) (centerX + dx), (short) (bottomY - dy))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private boolean isNearAlivePlayer(short x, short y, int minDistance) {
+        int minDistSq = minDistance * minDistance;
+        for (int i = 0; i < MAX_USER_FIGHT; i++) {
+            Player p = players[i];
+            if (p == null || p.isDead()) {
+                continue;
+            }
+            int dx = p.getX() - x;
+            int dy = p.getY() - y;
+            if (dx * dx + dy * dy < minDistSq) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public void giveXpToTeammates(boolean isTeamBlue, int addXP, Player sharer) {

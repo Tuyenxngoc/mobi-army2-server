@@ -531,6 +531,7 @@ class UFOPetTest {
         setField(fm, "playerTurn", 0);
         setField(fm, "isBossTurn", false);
         setField(fm, "turnCount", 2);
+        setField(fm, "giftBoxSpawnedCount", FightManager.MAX_GIFT_BOXES_PER_MATCH);
         setField(fm, "phase", FightPhase.PLAYER_ACTION);
         MatchStartSnapshot snapshot = new MatchStartSnapshot(
                 1L, (byte) 0, (byte) 1, 0, (byte) 2, false, new User[8], new byte[8][8]);

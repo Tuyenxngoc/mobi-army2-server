@@ -34,8 +34,7 @@ public class Reward {
         this.quantity = quantity;
     }
 
-    public void equip() {
-        this.type = 2;
+    public boolean equip() {
         Equipment equipment = EquipmentManager.getRandomEquipment(
                 eq ->
                         eq.isOnSale()
@@ -44,10 +43,12 @@ public class Reward {
                                 && eq.getPriceXu() < 200_000
         );
         if (equipment == null) {
-            throw new IllegalStateException("No suitable equipment found for reward.");
+            return false;
         }
+        this.type = 2;
         equip = new EquipmentChest();
         equip.setEquipment(equipment);
+        return true;
     }
 
     public void xp(short xp) {
@@ -55,13 +56,15 @@ public class Reward {
         this.xp = xp;
     }
 
-    public void specialItems(byte id, byte quantity) {
+    public boolean specialItems(byte id, byte quantity) {
+        var specialItemDef = SpecialItemManager.getSpecialItemById(id);
+        if (specialItemDef == null) {
+            return false;
+        }
         this.type = 4;
         specialItem = new SpecialItemChest();
-        specialItem.setItem(SpecialItemManager.getSpecialItemById(id));
-        if (specialItem.getItem() == null) {
-            throw new IllegalArgumentException("Special item with ID " + id + " does not exist.");
-        }
+        specialItem.setItem(specialItemDef);
         specialItem.setQuantity(quantity);
+        return true;
     }
 }

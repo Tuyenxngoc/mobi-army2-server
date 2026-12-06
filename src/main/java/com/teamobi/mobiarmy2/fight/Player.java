@@ -506,6 +506,8 @@ public class Player {
                 && shooter != this
                 && !shooter.isDead()
                 && !(shooter instanceof Boss)
+                && !(this instanceof GiftBox)
+                && !(this instanceof GiftBoxFalling)
                 && shooter.isTeamBlue() != this.isTeamBlue()) {
             int healAmount = actualDamage / 2;
             if (healAmount > 0 && shooter.getHp() < shooter.getMaxHp()) {
@@ -548,12 +550,16 @@ public class Player {
                 }
             }
             case 23 -> {
-                GiftBoxFalling giftBoxFalling = (GiftBoxFalling) this;
-                killer.addReward(giftBoxFalling.getRandomReward());
+                if (!killer.isBot() && killer.getUser() != null) {
+                    GiftBoxFalling giftBoxFalling = (GiftBoxFalling) this;
+                    killer.addReward(giftBoxFalling.getRandomReward());
+                }
             }
             case 24 -> {
-                GiftBox giftBox = (GiftBox) this;
-                killer.addReward(giftBox.getRandomReward());
+                if (!killer.isBot() && killer.getUser() != null) {
+                    GiftBox giftBox = (GiftBox) this;
+                    killer.addReward(giftBox.getRandomReward());
+                }
             }
             case 26 -> {
                 // Player players = new Ghost2(fightManager, (byte) (fightMNG.allCount +
@@ -584,6 +590,9 @@ public class Player {
     }
 
     private void addReward(Reward reward) {
+        if (reward == null) {
+            return;
+        }
         if (rewards == null) {
             rewards = new ArrayList<>();
         }
