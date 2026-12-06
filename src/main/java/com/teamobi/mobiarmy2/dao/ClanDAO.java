@@ -293,16 +293,11 @@ public class ClanDAO {
 
                     int xp = resultSet.getInt("xp");
                     int level = resultSet.getInt("level");
-                    int xpForCurrentLevel = ClanXpManager.getRequiredXpLevel(level - 1);
-                    int xpForNextLevel = ClanXpManager.getRequiredXpLevel(level);
-                    int currentXpInLevel = xp - xpForCurrentLevel;
-                    int xpNeededForNextLevel = xpForNextLevel - xpForCurrentLevel;
-                    byte levelPercent = Utils.calculateLevelPercent(currentXpInLevel, xpNeededForNextLevel);
 
                     clanInfoDTO.setExp(xp);
                     clanInfoDTO.setLevel((byte) level);
-                    clanInfoDTO.setXpUpLevel(xpForNextLevel);
-                    clanInfoDTO.setLevelPercentage(levelPercent);
+                    clanInfoDTO.setXpUpLevel(ClanXpManager.getNextLevelRequiredXp(level));
+                    clanInfoDTO.setLevelPercentage(ClanXpManager.calculateLevelPercent(xp, level));
 
                     clanInfoDTO.setDescription(resultSet.getString("description"));
 
@@ -379,14 +374,9 @@ public class ClanDAO {
 
                     int currentLevel = resultSet.getInt("level");
                     int currentXp = resultSet.getInt("xp");
-                    int requiredXpCurrentLevel = UserXpManager.getRequiredXpLevel(currentLevel - 1);
-                    int requiredXpNextLevel = UserXpManager.getRequiredXpLevel(currentLevel);
-                    int currentXpInLevel = currentXp - requiredXpCurrentLevel;
-                    int xpNeededForNextLevel = requiredXpNextLevel - requiredXpCurrentLevel;
-                    byte levelPercent = Utils.calculateLevelPercent(currentXpInLevel, xpNeededForNextLevel);
 
                     clanMemDTO.setLevel((byte) currentLevel);
-                    clanMemDTO.setLevelPt(levelPercent);
+                    clanMemDTO.setLevelPt(UserXpManager.calculateLevelPercent(currentXp, currentLevel));
 
                     clanMemDTO.setIndex((byte) ((page * 10) + index));
                     clanMemDTO.setCup(resultSet.getInt("cup"));
@@ -491,14 +481,9 @@ public class ClanDAO {
 
                     int xp = resultSet.getInt("xp");
                     int level = resultSet.getInt("level");
-                    int xpForCurrentLevel = ClanXpManager.getRequiredXpLevel(level - 1);
-                    int xpForNextLevel = ClanXpManager.getRequiredXpLevel(level);
-                    int currentXpInLevel = xp - xpForCurrentLevel;
-                    int xpNeededForNextLevel = xpForNextLevel - xpForCurrentLevel;
-                    byte levelPercent = Utils.calculateLevelPercent(currentXpInLevel, xpNeededForNextLevel);
 
                     clanInfo.setLevel((byte) level);
-                    clanInfo.setLevelPercentage(levelPercent);
+                    clanInfo.setLevelPercentage(ClanXpManager.calculateLevelPercent(xp, level));
                     clanInfo.setDescription(resultSet.getString("description"));
 
                     top.add(clanInfo);

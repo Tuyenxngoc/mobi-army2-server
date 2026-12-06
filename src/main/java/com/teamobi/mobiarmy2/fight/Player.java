@@ -256,6 +256,22 @@ public class Player {
         }
     }
 
+    public int applyClanXpMultiplier(int addXP) {
+        if (hasClanItem(0)) {
+            addXP *= 2;
+        }
+        if (hasClanItem(7)) {
+            addXP *= 3;
+        }
+        return addXP;
+    }
+
+    public synchronized void addBonusAllXpUp(int bonusXp) {
+        if (bonusXp > 0) {
+            allXpUp += bonusXp;
+        }
+    }
+
     public synchronized void updateXp(int addXP, boolean shareXp) {
         if (user == null || addXP == 0) {
             return;
@@ -267,12 +283,7 @@ public class Player {
             fm.giveXpToTeammates(isTeamBlue, teamXp, this);
         }
 
-        if (hasClanItem(0)) {
-            addXP *= 2;
-        }
-        if (hasClanItem(7)) {
-            addXP *= 3;
-        }
+        addXP = applyClanXpMultiplier(addXP);
         isUpdateXP = true;
         xpUp += addXP;
         allXpUp += addXP;

@@ -41,14 +41,9 @@ public class RankingDAO {
 
                 int currentLevel = resultSet.getInt("level");
                 int currentXp = resultSet.getInt("xp");
-                int requiredXpCurrentLevel = UserXpManager.getRequiredXpLevel(currentLevel - 1);
-                int requiredXpNextLevel = UserXpManager.getRequiredXpLevel(currentLevel);
-                int currentXpInLevel = currentXp - requiredXpCurrentLevel;
-                int xpNeededForNextLevel = requiredXpNextLevel - requiredXpCurrentLevel;
-                byte levelPercent = Utils.calculateLevelPercent(currentXpInLevel, xpNeededForNextLevel);
 
                 userLeaderboardDTO.setLevel((byte) currentLevel);
-                userLeaderboardDTO.setLevelPt(levelPercent);
+                userLeaderboardDTO.setLevelPt(UserXpManager.calculateLevelPercent(currentXp, currentLevel));
                 userLeaderboardDTO.setDetail(Utils.getStringNumber(resultSet.getInt("points")));
 
                 if (applyBonus && index <= 3) {

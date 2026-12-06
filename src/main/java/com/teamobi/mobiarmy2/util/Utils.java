@@ -114,18 +114,15 @@ public class Utils {
         }
     }
 
-    public static byte calculateLevelPercent(float currentXp, float requiredXp) {
-        if (requiredXp == 0) {
+    public static byte calculateLevelPercent(long currentXp, long requiredXp) {
+        if (requiredXp <= 0 || currentXp <= 0) {
             return 0;
         }
-        int percentage = (int) Math.floor((currentXp / requiredXp) * 100);
-        if (percentage < 0) {
-            return 0;
-        }
-        if (percentage > 100) {
+        if (currentXp >= requiredXp) {
             return 100;
         }
-        return (byte) percentage;
+        int percentage = (int) Math.floor(((double) currentXp / requiredXp) * 100.0);
+        return (byte) Math.min(99, Math.max(0, percentage));
     }
 
     public static boolean canReceiveDailyReward(LocalDateTime lastRewardTime) {

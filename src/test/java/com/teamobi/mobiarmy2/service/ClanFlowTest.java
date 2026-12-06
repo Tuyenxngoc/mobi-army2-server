@@ -11,6 +11,7 @@ import com.teamobi.mobiarmy2.fight.Player;
 import com.teamobi.mobiarmy2.server.ClanItemManager;
 import com.teamobi.mobiarmy2.server.ClanXpManager;
 import com.teamobi.mobiarmy2.server.HikariCPManager;
+import com.teamobi.mobiarmy2.server.UserXpManager;
 import com.teamobi.mobiarmy2.util.Utils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -179,6 +180,89 @@ class ClanFlowTest {
         service.updateCup((short) 1, 7, 15);
         assertEquals(15, dao.cup);
         assertEquals(1030, dao.memberPointsAdded);
+    }
+
+    @Test
+    void xpMultipliersStackUpToX12AcrossClanItemsAndPersonalCard() {
+        UserXpManager.LEVEL_XP_REQUIRED_LIST.clear();
+        UserXpManager.LEVEL_XP_REQUIRED_LIST.add(new LevelXpRequired((short) 1, 0));
+        UserXpManager.LEVEL_XP_REQUIRED_LIST.add(new LevelXpRequired((short) 2, 1000));
+
+        User user = createClanUser((byte) 0);
+        user.setXps(new int[10]);
+        user.setPoints(new int[10]);
+        user.setXpX2Time(LocalDateTime.now().plusHours(1));
+
+        boolean[] clanItems = new boolean[16];
+        clanItems[0] = true; // x2 clan
+        clanItems[7] = true; // x3 clan
+        int[] baseAbilities = new int[]{1000, 100, 500, 500};
+
+        Player player = new Player(null, user, (byte) 0, true, (short) 0, (short) 0, new byte[8], baseAbilities, clanItems);
+
+        // 1. Kill XP: 10 * 2 (clan) * 3 (clan) * 2 (personal) = 120
+        player.updateXp(10, false);
+        int pendingXp = player.getXpUp();
+        assertEquals(60, pendingXp, "Clan x2 + x3 must stack to x6 on player");
+
+        int appliedXp = user.applyPersonalXpMultiplier(pendingXp);
+        user.updateXp(pendingXp, true);
+        assertEquals(120, appliedXp, "Personal x2 must stack with clan x6 to x12");
+        if (appliedXp > pendingXp) {
+            player.addBonusAllXpUp(appliedXp - pendingXp);
+        }
+        assertEquals(120, user.getCurrentXp());
+        assertEquals(120, player.getAllXpUp(), "Player allXpUp must match exact x12 XP credited to user");
+
+        // 2. Boss win bonus (10 base XP): 10 * 2 * 3 * 2 = 120
+        int bossBonus = player.applyClanXpMultiplier(10);
+        int appliedBossBonus = user.applyPersonalXpMultiplier(bossBonus);
+        user.updateXp(bossBonus, true);
+        assertEquals(120, appliedBossBonus, "Boss win 10 XP bonus must also stack to x12");
+        player.addBonusAllXpUp(appliedBossBonus);
+        assertEquals(240, user.getCurrentXp());
+        assertEquals(240, player.getAllXpUp());
+
+        UserXpManager.LEVEL_XP_REQUIRED_LIST.clear();
+    }
+
+    @Test
+    void levelPercentPrecisionMaxLevelAndMultiplierOverflowAreSafe() {
+        // 1. High-level XP range (> 16.7M where float loses precision) must not falsely round to 100%
+        assertEquals((byte) 99, Utils.calculateLevelPercent(60_419_046L, 60_419_047L));
+        assertEquals((byte) 100, Utils.calculateLevelPercent(60_419_047L, 60_419_047L));
+        assertEquals((byte) 0, Utils.calculateLevelPercent(-100L, -200L));
+        assertEquals((byte) 0, Utils.calculateLevelPercent(100L, 0L));
+
+        // 2. Clan max level (3, maxXp = 300 from setUp) returns 100% and nextRequiredXp = 300 (not 2B)
+        assertEquals(300, ClanXpManager.getNextLevelRequiredXp(3));
+        assertEquals((byte) 100, ClanXpManager.calculateLevelPercent(300, 3));
+        assertEquals((byte) 100, ClanXpManager.calculateLevelPercent(999, 3));
+
+        // 3. Player max level and personal x2 overflow protection
+        UserXpManager.LEVEL_XP_REQUIRED_LIST.clear();
+        UserXpManager.LEVEL_XP_REQUIRED_LIST.add(new LevelXpRequired((short) 1, 0));
+        UserXpManager.LEVEL_XP_REQUIRED_LIST.add(new LevelXpRequired((short) 2, 1_439_580_953));
+        UserXpManager.LEVEL_XP_REQUIRED_LIST.add(new LevelXpRequired((short) 3, 1_500_000_000));
+
+        assertEquals((byte) 99, UserXpManager.calculateLevelPercent(1_499_999_999, 2));
+        assertEquals(1_500_000_000, UserXpManager.getNextLevelRequiredXp(3));
+        assertEquals((byte) 100, UserXpManager.calculateLevelPercent(1_500_000_000, 3));
+
+        User user = createClanUser((byte) 0);
+        user.setXps(new int[10]);
+        user.setPoints(new int[10]);
+        user.getLevels()[0] = 1;
+        user.setXpX2Time(LocalDateTime.now().plusHours(1));
+        assertEquals(GameConstants.MAX_XP, user.applyPersonalXpMultiplier(1_500_000_000),
+                "Personal x2 must clamp to MAX_XP instead of overflowing 32-bit int");
+        user.updateXp(1_500_000_000, true);
+        assertEquals(GameConstants.MAX_XP, user.getCurrentXp());
+        assertEquals(3, user.getCurrentLevel());
+        assertEquals(100, user.getCurrentLevelPercent());
+        assertEquals(1_500_000_000, user.getCurrentRequiredXp());
+
+        UserXpManager.LEVEL_XP_REQUIRED_LIST.clear();
     }
 
     @Test

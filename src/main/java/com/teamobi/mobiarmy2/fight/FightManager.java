@@ -1049,7 +1049,12 @@ public class FightManager implements IFightManager {
             if (player == null || player.getUser() == null || !player.isUpdateXP()) {
                 continue;
             }
-            player.getUser().updateXp(player.getXpUp(), true);
+            int pendingXp = player.getXpUp();
+            int appliedXp = player.getUser().applyPersonalXpMultiplier(pendingXp);
+            player.getUser().updateXp(pendingXp, true);
+            if (appliedXp > pendingXp) {
+                player.addBonusAllXpUp(appliedXp - pendingXp);
+            }
 
             player.setXpUp(0);
             player.setUpdateXP(false);
@@ -1783,9 +1788,12 @@ public class FightManager implements IFightManager {
 
                 // Cộng thêm quà nếu trận đấu là hợp lệ
                 if (!fightInValid) {
-                    // Nếu chiến thắng trong đấu boss thì cộng thêm 10xp
+                    // Nếu chiến thắng trong đấu boss thì cộng thêm 10xp (áp dụng đủ x2/x3 clan + x2 cá nhân)
                     if (winStatus == 1 && isBossRoom()) {
-                        user.updateXp(10, true);
+                        int bossBonusXp = player.applyClanXpMultiplier(10);
+                        int appliedBossXp = user.applyPersonalXpMultiplier(bossBonusXp);
+                        user.updateXp(bossBonusXp, true);
+                        player.addBonusAllXpUp(appliedBossXp);
 
                         int chance = RandomUtil.nextInt(100);
                         if (chance < 30) {// 30% nhận nguyên liệu
@@ -1816,8 +1824,7 @@ public class FightManager implements IFightManager {
 
                     // Cộng xp và cup cho clan
                     if (user.hasClan()) {
-                        int totalMatchXp = player.getAllXpUp() + (winStatus == 1 && isBossRoom() ? 10 : 0);
-                        int clanXp = totalMatchXp > 0 ? Math.max(1, totalMatchXp / 10) : 0;
+                        int clanXp = player.getAllXpUp() > 0 ? Math.max(1, player.getAllXpUp() / 10) : 0;
                         clanService.updateXp(user.getClanId(), user.getUserId(), clanXp);
                         clanService.updateCup(user.getClanId(), user.getUserId(), player.getAllCupUp());
                     }

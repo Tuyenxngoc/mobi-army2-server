@@ -348,14 +348,9 @@ public class UserDAO {
 
                     int currentLevel = resultSet.getInt("level");
                     int currentXp = resultSet.getInt("xp");
-                    int requiredXpCurrentLevel = UserXpManager.getRequiredXpLevel(currentLevel - 1);
-                    int requiredXpNextLevel = UserXpManager.getRequiredXpLevel(currentLevel);
-                    int currentXpInLevel = currentXp - requiredXpCurrentLevel;
-                    int xpNeededForNextLevel = requiredXpNextLevel - requiredXpCurrentLevel;
-                    byte levelPercent = Utils.calculateLevelPercent(currentXpInLevel, xpNeededForNextLevel);
 
                     friend.setLevel((byte) currentLevel);
-                    friend.setLevelPt(levelPercent);
+                    friend.setLevelPt(UserXpManager.calculateLevelPercent(currentXp, currentLevel));
 
                     int[] data = gson.fromJson(resultSet.getString("data"), int[].class);
                     EquipmentChestJson[] equipmentChests = gson.fromJson(resultSet.getString("equipment_chest"), EquipmentChestJson[].class);

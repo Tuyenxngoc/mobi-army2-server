@@ -100,20 +100,11 @@ public class User {
     }
 
     public int getCurrentLevelPercent() {
-        int currentXp = getCurrentXp();
-        int currentLevel = getCurrentLevel();
-
-        int requiredXpCurrentLevel = UserXpManager.getRequiredXpLevel(currentLevel - 1);
-        int requiredXpNextLevel = UserXpManager.getRequiredXpLevel(currentLevel);
-
-        int currentXpInLevel = currentXp - requiredXpCurrentLevel;
-        int xpNeededForNextLevel = requiredXpNextLevel - requiredXpCurrentLevel;
-
-        return Utils.calculateLevelPercent(currentXpInLevel, xpNeededForNextLevel);
+        return UserXpManager.calculateLevelPercent(getCurrentXp(), getCurrentLevel());
     }
 
     public int getCurrentRequiredXp() {
-        return UserXpManager.getRequiredXpLevel(getCurrentLevel());
+        return UserXpManager.getNextLevelRequiredXp(getCurrentLevel());
     }
 
     public int getCurrentLevel() {
@@ -189,6 +180,18 @@ public class User {
         }
     }
 
+    public boolean hasActiveXpX2() {
+        return xpX2Time != null && xpX2Time.isAfter(LocalDateTime.now());
+    }
+
+    public int applyPersonalXpMultiplier(int xpUp) {
+        if (bot || xpUp <= 0) {
+            return 0;
+        }
+        long multiplied = hasActiveXpX2() ? (long) xpUp * 2L : xpUp;
+        return (int) Math.min(multiplied, GameConstants.MAX_XP);
+    }
+
     public synchronized void updateXp(int xpUp) {
         updateXp(xpUp, false);
     }
@@ -198,14 +201,10 @@ public class User {
             return;
         }
 
-        if (isXpMultiplier && xpX2Time != null) {
-            if (xpX2Time.isAfter(LocalDateTime.now())) {
-                xpUp *= 2;
-            }
-        }
+        int effectiveXp = isXpMultiplier ? applyPersonalXpMultiplier(xpUp) : xpUp;
 
         int oldXp = getCurrentXp();
-        long totalXp = (long) xpUp + oldXp;
+        long totalXp = (long) effectiveXp + oldXp;
         if (totalXp > GameConstants.MAX_XP) {
             totalXp = GameConstants.MAX_XP;
         }
@@ -222,7 +221,7 @@ public class User {
         markDirty();
 
         if (messageSender != null) {
-            sendUpdateXp(xpUp, levelDiff > 0);
+            sendUpdateXp(effectiveXp, levelDiff > 0);
         }
     }
 

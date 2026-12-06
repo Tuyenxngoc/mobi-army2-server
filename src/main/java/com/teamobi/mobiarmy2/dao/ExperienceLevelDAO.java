@@ -26,6 +26,8 @@ public class ExperienceLevelDAO {
 
                 int previousUserXp = 0;
                 int previousClanXp = 0;
+                int expectedUserLevel = 1;
+                int expectedClanLevel = 1;
                 boolean reachedMaxUserLevel = false;
                 boolean reachedMaxClanLevel = false;
 
@@ -38,6 +40,9 @@ public class ExperienceLevelDAO {
                         if (expUser == null) {
                             reachedMaxUserLevel = true;
                         } else {
+                            if (level != expectedUserLevel) {
+                                throw new SQLException(String.format("Cấp độ player không liên tục: kỳ vọng level %d nhưng gặp level %d!", expectedUserLevel, level));
+                            }
                             // Kiểm tra tính hợp lệ của XP cho player
                             if (expUser < previousUserXp) {
                                 throw new SQLException(String.format("XP của cấp độ tiếp theo cho player (%d) nhỏ hơn XP của cấp độ trước đó (%d)!", expUser, previousUserXp));
@@ -48,6 +53,7 @@ public class ExperienceLevelDAO {
                             UserXpManager.LEVEL_XP_REQUIRED_LIST.add(playerXpRequired);
 
                             previousUserXp = expUser;
+                            expectedUserLevel++;
                         }
                     }
 
@@ -55,6 +61,9 @@ public class ExperienceLevelDAO {
                         if (expClan == null) {
                             reachedMaxClanLevel = true;
                         } else {
+                            if (level != expectedClanLevel) {
+                                throw new SQLException(String.format("Cấp độ clan không liên tục: kỳ vọng level %d nhưng gặp level %d!", expectedClanLevel, level));
+                            }
                             // Kiểm tra tính hợp lệ của XP cho clan
                             if (expClan < previousClanXp) {
                                 throw new SQLException(String.format("XP của cấp độ tiếp theo cho clan (%d) nhỏ hơn XP của cấp độ trước đó (%d)!", expClan, previousClanXp));
@@ -65,6 +74,7 @@ public class ExperienceLevelDAO {
                             ClanXpManager.LEVEL_XP_REQUIRED_LIST.add(clanXpRequired);
 
                             previousClanXp = expClan;
+                            expectedClanLevel++;
                         }
                     }
 
