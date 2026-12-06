@@ -52,6 +52,7 @@ public class Player {
     protected boolean isDead;
     protected boolean isLucky;
     protected boolean isPoisoned;
+    protected Player poisonSource;
     protected boolean isDoubleShoot;
     protected boolean isDoubleSpeed;
     protected boolean isUsePow;
@@ -73,6 +74,7 @@ public class Player {
 
     protected boolean isUpdateHP;
     protected boolean isUpdateAngry;
+    protected boolean isUpdatePoison;
     protected boolean isUpdateXP;
     protected boolean isUpdateCup;
 
@@ -232,7 +234,7 @@ public class Player {
         int oldPixel = pixel;
         pixel = (byte) (hp * 25 / maxHp);
 
-        if (addHp != 0) {
+        if (addHp < 0) {
             updateAngry((byte) ((oldPixel - pixel) * 4));
         }
     }
@@ -467,62 +469,88 @@ public class Player {
 
         log.info("Damage: {}", damage);
 
+        int oldHp = hp;
         updateHP(-damage);
+        int actualDamage = oldHp - hp;
 
-        Player killer = (shooter instanceof UFOPet ufoPet) ? ufoPet.getOwner() : shooter;
+        // Hiệu ứng Ma cà rồng (Item 35): hút 50% sát thương thực tế gây lên kẻ địch
+        if (actualDamage > 0
+                && shooter.getVampireCount() > 0
+                && shooter != this
+                && !shooter.isDead()
+                && !(shooter instanceof Boss)
+                && shooter.isTeamBlue() != this.isTeamBlue()) {
+            int healAmount = actualDamage / 2;
+            if (healAmount > 0 && shooter.getHp() < shooter.getMaxHp()) {
+                shooter.updateHP(healAmount);
+            }
+        }
+
+        if (isDead) {
+            onKilledBy(shooter);
+        }
+    }
+
+    /**
+     * Ghi nhận công hạ gục (nhiệm vụ, quà, XP, Cúp) khi người chơi/boss này bị tiêu diệt bởi {@code attacker}.
+     * Dùng chung cho cả sát thương đạn trực tiếp, UFO pet và sát thương độc theo lượt.
+     */
+    public void onKilledBy(Player attacker) {
+        if (!isDead) {
+            return;
+        }
+        Player killer = (attacker instanceof UFOPet ufoPet) ? ufoPet.getOwner() : attacker;
         if (killer == null || killer instanceof Boss || killer == this) {
             return;
         }
 
-        if (isDead) {
-            switch (characterId) {
-                case 6 -> {
-                    if (killer.getUser() != null) {
-                        killer.getUser().updateMission(6, 1);
-                    }
-                }
-                case 7 -> {
-                    if (killer.getUser() != null) {
-                        killer.getUser().updateMission(7, 1);
-                    }
-                }
-                case 9 -> {
-                    if (killer.getUser() != null) {
-                        killer.getUser().updateMission(8, 1);
-                    }
-                }
-                case 23 -> {
-                    GiftBoxFalling giftBoxFalling = (GiftBoxFalling) this;
-                    killer.addReward(giftBoxFalling.getRandomReward());
-                }
-                case 24 -> {
-                    GiftBox giftBox = (GiftBox) this;
-                    killer.addReward(giftBox.getRandomReward());
-                }
-                case 26 -> {
-                    // Player players = new Ghost2(fightManager, (byte) (fightMNG.allCount +
-                    // fightMNG.bullMNG.addboss.size()), 1800 + (fightMNG.getLevelTeam() * 10),
-                    // (short) (Until.nextInt(100, fightMNG.mapMNG.Width - 100)), (short)
-                    // Until.nextInt(150));
+        switch (characterId) {
+            case 6 -> {
+                if (killer.getUser() != null) {
+                    killer.getUser().updateMission(6, 1);
                 }
             }
+            case 7 -> {
+                if (killer.getUser() != null) {
+                    killer.getUser().updateMission(7, 1);
+                }
+            }
+            case 9 -> {
+                if (killer.getUser() != null) {
+                    killer.getUser().updateMission(8, 1);
+                }
+            }
+            case 23 -> {
+                GiftBoxFalling giftBoxFalling = (GiftBoxFalling) this;
+                killer.addReward(giftBoxFalling.getRandomReward());
+            }
+            case 24 -> {
+                GiftBox giftBox = (GiftBox) this;
+                killer.addReward(giftBox.getRandomReward());
+            }
+            case 26 -> {
+                // Player players = new Ghost2(fightManager, (byte) (fightMNG.allCount +
+                // fightMNG.bullMNG.addboss.size()), 1800 + (fightMNG.getLevelTeam() * 10),
+                // (short) (Until.nextInt(100, fightMNG.mapMNG.Width - 100)), (short)
+                // Until.nextInt(150));
+            }
+        }
 
-            // Chỉ cộng XP và Cup nếu hạ gục kẻ địch
-            if (killer.isTeamBlue() != this.isTeamBlue()) {
-                // Cộng xp
-                killer.updateXp(xpExist, true);
+        // Chỉ cộng XP và Cup nếu hạ gục kẻ địch
+        if (killer.isTeamBlue() != this.isTeamBlue()) {
+            // Cộng xp
+            killer.updateXp(xpExist, true);
 
-                // Logic cộng cup
-                if (killer.getUser() != null && user != null) {
-                    int cupDifference = killer.getUser().getCup() - user.getCup();
-                    int cupUp = (3000 - cupDifference) / 100;
-                    if (cupUp > 0) {
-                        if (cupUp > 60) {
-                            cupUp = 60;
-                        }
-                        updateCup(-cupUp);
-                        killer.updateCup(cupUp);
+            // Logic cộng cup
+            if (killer.getUser() != null && user != null) {
+                int cupDifference = killer.getUser().getCup() - user.getCup();
+                int cupUp = (3000 - cupDifference) / 100;
+                if (cupUp > 0) {
+                    if (cupUp > 60) {
+                        cupUp = 60;
                     }
+                    updateCup(-cupUp);
+                    killer.updateCup(cupUp);
                 }
             }
         }

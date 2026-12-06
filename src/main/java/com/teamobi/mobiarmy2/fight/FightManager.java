@@ -63,6 +63,7 @@ public class FightManager implements IFightManager {
     public static final int MAX_INACTIVE_TURNS = 2;
     public static final int MAX_NO_DAMAGE_TURNS = 10;
     public static final int MAX_PVP_TURNS = 40;
+    public static final int POISON_DAMAGE_PER_TURN = 150;
     public static final long MIN_GIFT_BOX_DURATION_MS = 60_000L;
     public static final int MIN_GIFT_BOX_SHOTS_PER_TEAM = 2;
 
@@ -644,15 +645,12 @@ public class FightManager implements IFightManager {
     }
 
     private void sendPoisonUpdate(byte index) {
-        if (fightWait == null) {
-            return;
-        }
         try {
             Message ms = new Message(Cmd.POISON);
             DataOutputStream ds = ms.writer();
             ds.writeByte(index);
             ds.flush();
-            fightWait.sendToTeam(ms);
+            broadcastToTeam(ms);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -696,7 +694,19 @@ public class FightManager implements IFightManager {
             DataOutputStream ds = ms.writer();
             ds.writeByte(whoEnd);
             ds.flush();
-            fightWait.sendToTeam(ms);
+            broadcastToTeam(ms);
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void sendEndVampire(byte index) {
+        try {
+            Message ms = new Message(Cmd.VAMPIRE);
+            DataOutputStream ds = ms.writer();
+            ds.writeByte(index);
+            ds.flush();
+            broadcastToTeam(ms);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -754,16 +764,13 @@ public class FightManager implements IFightManager {
     private void sendAngryUpdate(byte index) {
         Player player = players[index];
         player.setUpdateAngry(false);
-        if (fightWait == null) {
-            return;
-        }
         try {
             Message ms = new Message(Cmd.ANGRY);
             DataOutputStream ds = ms.writer();
             ds.writeByte(index);
             ds.writeByte(player.getAngry());
             ds.flush();
-            fightWait.sendToTeam(ms);
+            broadcastToTeam(ms);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -1013,6 +1020,10 @@ public class FightManager implements IFightManager {
             }
             if (player.isUpdateAngry()) {
                 sendAngryUpdate(i);
+            }
+            if (player.isUpdatePoison()) {
+                sendPoisonUpdate(i);
+                player.setUpdatePoison(false);
             }
         }
     }
@@ -1383,14 +1394,9 @@ public class FightManager implements IFightManager {
 
         turnCount++;
 
-        // Tính lượt chơi tiếp theo
-        if (playerTurn == -1) {
-            if (!initFirstTurn()) {
-                refreshFightManager();
-                return;
-            }
-        } else {
-            calculateNextTurn();
+        // Chọn lượt tiếp theo và xử lý sát thương độc đầu lượt (nếu chết vì độc thì tính kết quả hoặc bỏ qua lượt)
+        if (!selectNextTurnWithPoisonTick()) {
+            return;
         }
 
         phase = isBossTurn ? FightPhase.BOSS_ACTION : FightPhase.PLAYER_ACTION;
@@ -1407,6 +1413,9 @@ public class FightManager implements IFightManager {
             // Giảm số lần hút máu
             if (player.getVampireCount() > 0) {
                 player.setVampireCount((byte) (player.getVampireCount() - 1));
+                if (player.getVampireCount() == 0) {
+                    sendEndVampire(player.getIndex());
+                }
             }
 
             // Giảm số lần vô hình
@@ -1474,6 +1483,56 @@ public class FightManager implements IFightManager {
                 turnTimer.schedule((MAX_PLAY_TIME + 10) * 1000L, wrap(this::doNextTurn));
             }
         }
+    }
+
+    /**
+     * Chọn người chơi/boss cho lượt kế tiếp và áp dụng sát thương độc nếu đối tượng đang bị trúng độc.
+     * Nếu trúng độc dẫn tới chết: ghi nhận công hạ gục, gửi cập nhật HP/XP/Cup, kết thúc trận nếu đã phân thắng bại,
+     * hoặc tiếp tục chuyển sang đối tượng còn sống kế tiếp.
+     *
+     * @return {@code true} nếu đã chọn được đối tượng còn sống để nhận lượt, {@code false} nếu trận đấu đã kết thúc/hủy.
+     */
+    private boolean selectNextTurnWithPoisonTick() {
+        int maxAttempts = Math.max(1, totalPlayers);
+        for (int attempt = 0; attempt < maxAttempts; attempt++) {
+            if (playerTurn == -1) {
+                if (!initFirstTurn()) {
+                    refreshFightManager();
+                    return false;
+                }
+            } else {
+                calculateNextTurn();
+            }
+
+            Player current = getPlayerTurn();
+            if (current == null || current.isDead()) {
+                return false;
+            }
+
+            if (!current.isPoisoned()) {
+                return true;
+            }
+
+            current.updateHP(-POISON_DAMAGE_PER_TURN);
+            if (current.isDead()) {
+                current.onKilledBy(current.getPoisonSource());
+            }
+            updatePlayerStatuses();
+            updateXpPlayers();
+            updateCupPlayers();
+
+            if (!current.isDead()) {
+                return true;
+            }
+
+            MatchResult result = getMatchResult();
+            if (result != null) {
+                phase = FightPhase.SETTLING;
+                fightComplete(result);
+                return false;
+            }
+        }
+        return false;
     }
 
     private void exportMap() {
@@ -2203,9 +2262,13 @@ public class FightManager implements IFightManager {
             }
 
             case 55 -> {// Khói độc
+                if (player.getCharacterId() == 17 || INVALID_CHARACTER_IDS.contains(player.getCharacterId())) {
+                    return;
+                }
                 if (!player.isPoisoned()) {
                     player.setPoisoned(true);
-                    sendPoisonUpdate(player.getIndex());
+                    player.setPoisonSource(bullet.getPlayer());
+                    player.setUpdatePoison(true);
                 }
             }
         }
