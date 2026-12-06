@@ -74,8 +74,9 @@ public class UserDAO {
         fightItems[0] = GameConstants.MAX_FIGHT_ITEM_QUANTITY;
         fightItems[1] = GameConstants.MAX_FIGHT_ITEM_QUANTITY;
 
-        int[] missions = new int[MissionManager.MISSIONS.size()];
-        byte[] missionLevels = new byte[missions.length];
+        int missionSize = MissionManager.getMissionArraySize();
+        int[] missions = new int[missionSize];
+        byte[] missionLevels = new byte[missionSize];
         Arrays.fill(missionLevels, (byte) 1);
 
         int[] friends = {2};// Người đưa tin
@@ -264,21 +265,13 @@ public class UserDAO {
                     );
 
                     //Dữ liệu nhiệm vụ
+                    int desiredSizeMission = MissionManager.getMissionArraySize();
                     int[] missions = gson.fromJson(resultSet.getString("missions"), int[].class);
-                    int desiredSizeMission = MissionManager.MISSIONS.size();
-                    userDTO.setMission(
-                            missions.length != desiredSizeMission
-                                    ? Utils.adjustArray(missions, desiredSizeMission, 0)
-                                    : missions
-                    );
+                    userDTO.setMission(normalizeMissionProgress(missions, desiredSizeMission));
 
                     //Dữ liệu cấp nhiệm vụ
                     byte[] missionLevels = gson.fromJson(resultSet.getString("mission_levels"), byte[].class);
-                    userDTO.setMissionLevel(
-                            missionLevels.length != desiredSizeMission
-                                    ? Utils.adjustArray(missionLevels, desiredSizeMission, (byte) 1)
-                                    : missionLevels
-                    );
+                    userDTO.setMissionLevel(normalizeMissionLevels(missionLevels, desiredSizeMission));
 
                     userDTO.setXpX2Time(Utils.getLocalDateTimeFromTimestamp(resultSet, "x2_xp_time"));
                     userDTO.setDailyRewardTime(Utils.getLocalDateTimeFromTimestamp(resultSet, "daily_reward_time"));
@@ -394,5 +387,43 @@ public class UserDAO {
             e.printStackTrace();
         }
         return Optional.empty();
+    }
+
+    public static int[] normalizeMissionProgress(int[] missions, int desiredSize) {
+        if (desiredSize <= 0) {
+            return new int[0];
+        }
+        int[] normalized = missions == null
+                ? new int[desiredSize]
+                : (missions.length != desiredSize
+                        ? Utils.adjustArray(missions, desiredSize, 0)
+                        : missions);
+        for (int i = 0; i < normalized.length; i++) {
+            if (normalized[i] < 0) {
+                normalized[i] = 0;
+            }
+        }
+        return normalized;
+    }
+
+    public static byte[] normalizeMissionLevels(byte[] missionLevels, int desiredSize) {
+        if (desiredSize <= 0) {
+            return new byte[0];
+        }
+        byte[] normalized;
+        if (missionLevels == null) {
+            normalized = new byte[desiredSize];
+            Arrays.fill(normalized, (byte) 1);
+        } else {
+            normalized = missionLevels.length != desiredSize
+                    ? Utils.adjustArray(missionLevels, desiredSize, (byte) 1)
+                    : missionLevels;
+        }
+        for (int i = 0; i < normalized.length; i++) {
+            if (normalized[i] < 1) {
+                normalized[i] = 1;
+            }
+        }
+        return normalized;
     }
 }

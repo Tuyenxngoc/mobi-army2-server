@@ -348,7 +348,7 @@ class UFOPetTest {
         FightManager fm = createPvpOrBossFight(null, false);
         Player blue = fm.getPlayers()[0];
         Player red = fm.getPlayers()[1];
-        // Red chơi Chicky (characterId = 6 -> mission 6 khi bị hạ) với HP thấp để 1 tia laser hạ gục
+        // Red chơi Chicky (characterId = 6 -> mission 7 khi bị hạ) với HP thấp để 1 tia laser hạ gục
         red.setCharacterId((byte) 6);
         red.setHp(100);
         red.setMaxHp(1000);
@@ -371,7 +371,8 @@ class UFOPetTest {
         assertEquals(15, blue.getAllXpUp(), "Owner must receive kill XP");
         assertEquals(30, blue.getAllCupUp(), "Owner must receive kill Cup");
         assertEquals(-30, red.getAllCupUp(), "Victim must lose Cup");
-        assertEquals(1, blue.getUser().getMission()[6], "Owner must receive kill mission credit");
+        assertEquals(1, blue.getUser().getMission()[7], "Owner must receive Chicky kill mission credit (type 7)");
+        assertEquals(100, blue.getUser().getMission()[1], "Owner must receive actual HP damage mission credit (type 1)");
 
         // Nếu UFO lỡ bắn chết chính chủ (owner đi vào vùng nổ) -> không cộng thêm XP/Cup
         int xpBeforeSelfHit = blue.getAllXpUp();

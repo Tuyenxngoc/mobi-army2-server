@@ -499,6 +499,16 @@ public class Player {
         int oldHp = hp;
         updateHP(-damage);
         int actualDamage = oldHp - hp;
+        if (actualDamage > 0
+                && superType > 0
+                && shooter != this
+                && !(shooter instanceof Boss)
+                && !(this instanceof GiftBox)
+                && !(this instanceof GiftBoxFalling)
+                && shooter.isTeamBlue() != this.isTeamBlue()) {
+            bull.getBulletManager().setSuperHitEnemy(true);
+        }
+        onDamagedBy(shooter, actualDamage);
 
         // Hiệu ứng Ma cà rồng (Item 35): hút 50% sát thương thực tế gây lên kẻ địch
         if (actualDamage > 0
@@ -521,6 +531,23 @@ public class Player {
     }
 
     /**
+     * Ghi nhận nhiệm vụ gây sát thương HP (mission 1) khi đối tượng này chịu sát thương thực tế từ {@code attacker}.
+     * Dùng chung cho sát thương đạn trực tiếp, UFO pet và sát thương độc theo lượt.
+     */
+    public void onDamagedBy(Player attacker, int actualDamage) {
+        if (actualDamage <= 0 || this instanceof GiftBox || this instanceof GiftBoxFalling) {
+            return;
+        }
+        Player dealer = (attacker instanceof UFOPet ufoPet) ? ufoPet.getOwner() : attacker;
+        if (dealer == null || dealer instanceof Boss || dealer == this || dealer.isTeamBlue() == this.isTeamBlue()) {
+            return;
+        }
+        if (dealer.getUser() != null) {
+            dealer.getUser().updateMission(1, actualDamage);
+        }
+    }
+
+    /**
      * Ghi nhận công hạ gục (nhiệm vụ, quà, XP, Cúp) khi người chơi/boss này bị tiêu diệt bởi {@code attacker}.
      * Dùng chung cho cả sát thương đạn trực tiếp, UFO pet và sát thương độc theo lượt.
      */
@@ -533,22 +560,8 @@ public class Player {
             return;
         }
 
+        // Hộp quà trong trận: cả 2 phe đều nhận được khi phá vỡ
         switch (characterId) {
-            case 6 -> {
-                if (killer.getUser() != null) {
-                    killer.getUser().updateMission(6, 1);
-                }
-            }
-            case 7 -> {
-                if (killer.getUser() != null) {
-                    killer.getUser().updateMission(7, 1);
-                }
-            }
-            case 9 -> {
-                if (killer.getUser() != null) {
-                    killer.getUser().updateMission(8, 1);
-                }
-            }
             case 23 -> {
                 if (!killer.isBot() && killer.getUser() != null) {
                     GiftBoxFalling giftBoxFalling = (GiftBoxFalling) this;
@@ -569,8 +582,16 @@ public class Player {
             }
         }
 
-        // Chỉ cộng XP và Cup nếu hạ gục kẻ địch
+        // Chỉ cộng nhiệm vụ hạ gục, XP và Cup nếu hạ gục kẻ địch
         if (killer.isTeamBlue() != this.isTeamBlue()) {
+            if (killer.getUser() != null) {
+                switch (characterId) {
+                    case 6 -> killer.getUser().updateMission(7, 1); // Chicky -> mission 7
+                    case 7 -> killer.getUser().updateMission(6, 1); // Tarzan -> mission 6
+                    case 9 -> killer.getUser().updateMission(8, 1); // Magenta -> mission 8
+                }
+            }
+
             // Cộng xp
             killer.updateXp(xpExist, true);
 

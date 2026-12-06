@@ -13,8 +13,12 @@ public abstract class BaseMessageHandler {
     protected final MessageSender messageSender;
 
     protected BaseMessageHandler(Session session) {
+        this(session, ApplicationContext.getInstance().getBean(MessageSender.class));
+    }
+
+    protected BaseMessageHandler(Session session, MessageSender messageSender) {
         this.session = session;
-        this.messageSender = ApplicationContext.getInstance().getBean(MessageSender.class);
+        this.messageSender = messageSender;
     }
 
     protected void sendMessage(Message ms) {

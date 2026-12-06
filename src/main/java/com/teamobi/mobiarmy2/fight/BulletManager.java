@@ -16,6 +16,7 @@ public class BulletManager {
     private List<Bullet> bullets = new ArrayList<>();
     private byte typeShoot;
     private byte superType;
+    private boolean superHitEnemy;
     private short superX;
     private short superY;
     private final List<VoiRong> voiRongs = new ArrayList<>();
@@ -49,6 +50,7 @@ public class BulletManager {
         bullets.clear();
         typeShoot = 0;
         superType = 0;
+        superHitEnemy = false;
         superX = 0;
         superY = 0;
     }

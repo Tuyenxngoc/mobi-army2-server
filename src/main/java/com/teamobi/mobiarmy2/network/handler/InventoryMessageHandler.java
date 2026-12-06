@@ -7,6 +7,7 @@ import com.teamobi.mobiarmy2.constant.GameString;
 import com.teamobi.mobiarmy2.constant.UserAction;
 import com.teamobi.mobiarmy2.entity.*;
 import com.teamobi.mobiarmy2.network.Message;
+import com.teamobi.mobiarmy2.network.MessageSender;
 import com.teamobi.mobiarmy2.network.Session;
 import com.teamobi.mobiarmy2.server.EquipmentManager;
 import com.teamobi.mobiarmy2.server.ExchangeLimitManager;
@@ -37,6 +38,16 @@ public class InventoryMessageHandler extends BaseMessageHandler {
         super(session);
         this.serverConfig = serverConfig;
         this.exchangeLimitManager = exchangeLimitManager;
+    }
+
+    InventoryMessageHandler(Session session, MessageSender messageSender, ServerConfig serverConfig, ExchangeLimitManager exchangeLimitManager) {
+        super(session, messageSender);
+        this.serverConfig = serverConfig;
+        this.exchangeLimitManager = exchangeLimitManager;
+    }
+
+    protected int nextGemUpgradeRoll() {
+        return RandomUtil.nextInt(100);
     }
 
     private List<SpecialItemChest> getSelectedSpecialItems() {
@@ -223,6 +234,9 @@ public class InventoryMessageHandler extends BaseMessageHandler {
             }
             messageSender.sendServerMessage(us(), GameString.COMBINE_ERROR);
         } else {
+            if (userAction == null) {
+                return;
+            }
             switch (userAction) {
                 case INSERT_GEM_INTO_EQUIPMENT -> {
                     EquipmentChest equip = equipList.getFirst();
@@ -243,14 +257,20 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                 case UPGRADE_GEM -> {
                     SpecialItemChest specialItemChest = specialItemList.getFirst();
                     int successRate = (90 - (specialItemChest.getItem().getId() % 10) * 10);
-                    int randomNumber = RandomUtil.nextInt(100);
+                    int randomNumber = nextGemUpgradeRoll();
                     if (randomNumber < successRate) {
+                        SpecialItem upgradedItem = SpecialItemManager.getSpecialItemById((byte) (specialItemChest.getItem().getId() + 1));
+                        if (upgradedItem == null) {
+                            messageSender.sendServerMessage(us(), GameString.COMBINE_ERROR);
+                            break;
+                        }
                         SpecialItemChest newItem = new SpecialItemChest();
                         newItem.setQuantity((short) 1);
-                        newItem.setItem(SpecialItemManager.getSpecialItemById((byte) (specialItemChest.getItem().getId() + 1)));
+                        newItem.setItem(upgradedItem);
 
                         us().updateInventory(null, null, List.of(newItem), List.of(specialItemChest));
-                        messageSender.sendServerMessage(us(), GameString.createGemUpgradeSuccessMessage(newItem.getQuantity(), newItem.getItem().getName()));
+                        updateGemUpgradeMission(upgradedItem, newItem.getQuantity());
+                        messageSender.sendServerMessage(us(), GameString.createGemUpgradeSuccessMessage(newItem.getQuantity(), upgradedItem.getName()));
                     } else {
                         specialItemChest.setQuantity((short) 1);
                         us().updateInventory(null, null, null, List.of(specialItemChest));
@@ -299,6 +319,17 @@ public class InventoryMessageHandler extends BaseMessageHandler {
 
             //Đặt lại dữ liệu
             userAction = null;
+        }
+    }
+
+    private void updateGemUpgradeMission(SpecialItem upgradedItem, int quantity) {
+        if (upgradedItem == null || !upgradedItem.isGem() || quantity <= 0) {
+            return;
+        }
+        switch (upgradedItem.getId() % 10) {
+            case 7 -> us().updateMission(9, quantity);  // Tạo ngọc cấp 8
+            case 8 -> us().updateMission(10, quantity); // Tạo ngọc cấp 9
+            case 9 -> us().updateMission(11, quantity); // Tạo ngọc cấp 10
         }
     }
 

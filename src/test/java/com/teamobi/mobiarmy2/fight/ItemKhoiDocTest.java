@@ -111,7 +111,7 @@ class ItemKhoiDocTest {
         FightManager fm = createFight(sent, false);
         Player blue = fm.getPlayers()[0];
         Player red = fm.getPlayers()[1];
-        red.setCharacterId((byte) 7); // Tazran -> mission 7
+        red.setCharacterId((byte) 7); // Tarzan -> mission 6
         red.setHp(100); // Ít hơn 150 -> chết ngay khi vào lượt
         red.setXpExist(12);
         red.setPoisoned(true);
@@ -130,7 +130,8 @@ class ItemKhoiDocTest {
         assertEquals(12, blue.getAllXpUp(), "Poisoner must receive kill XP");
         assertEquals(30, blue.getAllCupUp(), "Poisoner must receive kill Cup");
         assertEquals(-30, red.getAllCupUp(), "Victim must lose Cup");
-        assertEquals(1, blue.getUser().getMission()[7], "Poisoner must receive kill mission credit");
+        assertEquals(1, blue.getUser().getMission()[6], "Poisoner must receive Tarzan kill mission credit (type 6)");
+        assertEquals(100, blue.getUser().getMission()[1], "Poisoner must receive actual poison HP damage credit (type 1)");
         assertTrue(sent.stream().noneMatch(m -> m.getCommand() == Cmd.NEXT_TURN),
                 "Must not send NEXT_TURN to a dead player when match settles");
 

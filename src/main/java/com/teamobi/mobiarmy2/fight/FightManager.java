@@ -1555,7 +1555,9 @@ public class FightManager implements IFightManager {
                 return true;
             }
 
+            int oldHp = current.getHp();
             current.updateHP(-POISON_DAMAGE_PER_TURN);
+            current.onDamagedBy(current.getPoisonSource(), oldHp - current.getHp());
             if (current.isDead()) {
                 current.onKilledBy(current.getPoisonSource());
             }
@@ -2025,6 +2027,8 @@ public class FightManager implements IFightManager {
             }
         }
 
+        int matchPlayerCount = getMatchPlayerCount();
+
         for (byte i = 0; i < MAX_USER_FIGHT; i++) {
             Player player = players[i];
             if (player == null || player.getUser() == null || player.isBot()) {
@@ -2062,6 +2066,10 @@ public class FightManager implements IFightManager {
 
                 // Cộng thêm quà nếu trận đấu là hợp lệ
                 if (!fightInValid) {
+                    if (winStatus == 1) {
+                        updateWinMissions(player, matchPlayerCount);
+                    }
+
                     // Nếu chiến thắng trong đấu boss thì cộng thêm 10xp (áp dụng đủ x2/x3 clan + x2 cá nhân)
                     if (winStatus == 1 && isBossRoom()) {
                         int bossBonusXp = player.applyClanXpMultiplier(10);
@@ -2172,11 +2180,52 @@ public class FightManager implements IFightManager {
 
         // Kết thúc ván đấu sau 8 giây (dùng TurnTimer để abortGame() có thể hủy nếu cả phòng đã thoát)
         turnTimer.schedule(8000, wrap(() -> {
-            fightWait.fightComplete(completedMatchId,
-                    shouldOpenGiftBox ? winnerUserIds : null,
-                    freeGiftBoxCount);
+            if (fightWait != null) {
+                fightWait.fightComplete(completedMatchId,
+                        shouldOpenGiftBox ? winnerUserIds : null,
+                        freeGiftBoxCount);
+            }
             refreshFightManager();
         }));
+    }
+
+    private int getMatchPlayerCount() {
+        if (currentMatch != null) {
+            return currentMatch.numPlayers();
+        }
+        int count = 0;
+        for (byte i = 0; i < MAX_USER_FIGHT; i++) {
+            if (players[i] != null) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private void updateWinMissions(Player player, int matchPlayerCount) {
+        User user = player.getUser();
+        if (user == null || player.isBot()) {
+            return;
+        }
+        if (isBossRoom()) {
+            switch (getMatchMapId()) {
+                case 35 -> user.updateMission(2, 1);     // Thắng ván đấu UFO
+                case 36 -> user.updateMission(3, 1);     // Thắng ván đấu Khí Cầu
+                case 38, 39 -> user.updateMission(4, 1); // Thắng ván đấu Ma
+            }
+        } else {
+            if (matchPlayerCount == 2) {
+                user.updateMission(0, 1);  // Thắng ván solo
+            } else if (matchPlayerCount >= 5) {
+                user.updateMission(17, 1); // Thắng ván đấu trên 5 người chơi
+            }
+        }
+
+        switch (player.getCharacterId()) {
+            case 0 -> user.updateMission(13, 1); // Dùng Gunner thắng
+            case 1 -> user.updateMission(14, 1); // Dùng Miss 6 thắng
+            case 2 -> user.updateMission(15, 1); // Dùng Proton thắng
+        }
     }
 
     private byte getRewardMaterialId() {
@@ -2268,6 +2317,12 @@ public class FightManager implements IFightManager {
             return;
         }
         bulletManager.updateBullets();
+
+        // Cập nhật nhiệm vụ bắn siêu cao / siêu xa (mỗi lượt bắn trúng địch cộng tối đa 1 lần)
+        if (bulletManager.getSuperType() > 0 && bulletManager.isSuperHitEnemy()
+                && !(player instanceof Boss) && player.getUser() != null) {
+            player.getUser().updateMission(12, 1);
+        }
 
         // Gửi ms những người chơi may mắn
         updateLuckyPlayers();

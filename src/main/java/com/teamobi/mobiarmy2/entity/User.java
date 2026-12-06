@@ -421,12 +421,64 @@ public class User {
         markDirty();
     }
 
-    public synchronized void updateMission(int missionId, int quantity) {
-        if (bot || missionId < 0 || missionId >= mission.length) {
+    public enum MissionClaimResult {
+        SUCCESS,
+        NOT_FOUND,
+        NOT_COMPLETED,
+        ALREADY_COMPLETED
+    }
+
+    public synchronized void updateMission(int missionType, int quantity) {
+        if (bot || quantity <= 0 || mission == null || missionType < 0 || missionType >= mission.length) {
             return;
         }
-        mission[missionId] += quantity;
+        long sum = (long) mission[missionType] + quantity;
+        int nextValue = sum > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) sum;
+        if (nextValue != mission[missionType]) {
+            mission[missionType] = nextValue;
+            markDirty();
+        }
+    }
+
+    public synchronized MissionClaimResult claimMission(Mission missionEntry) {
+        if (bot || missionEntry == null || mission == null || missionLevel == null) {
+            return MissionClaimResult.NOT_FOUND;
+        }
+        byte missionType = missionEntry.getType();
+        if (missionType < 0 || missionType >= mission.length || missionType >= missionLevel.length) {
+            return MissionClaimResult.NOT_FOUND;
+        }
+
+        byte currentLevel = missionLevel[missionType] < 1 ? 1 : missionLevel[missionType];
+        byte requiredLevel = missionEntry.getLevel();
+        if (currentLevel > requiredLevel) {
+            return MissionClaimResult.ALREADY_COMPLETED;
+        }
+        if (currentLevel < requiredLevel) {
+            return MissionClaimResult.NOT_COMPLETED;
+        }
+        if (mission[missionType] < missionEntry.getRequirement()) {
+            return MissionClaimResult.NOT_COMPLETED;
+        }
+
+        if (currentLevel < Byte.MAX_VALUE) {
+            missionLevel[missionType] = (byte) (currentLevel + 1);
+        }
         markDirty();
+
+        if (missionEntry.getRewardXu() > 0) {
+            updateXu(missionEntry.getRewardXu());
+        }
+        if (missionEntry.getRewardLuong() > 0) {
+            updateLuong(missionEntry.getRewardLuong());
+        }
+        if (missionEntry.getRewardXp() > 0) {
+            updateXp(missionEntry.getRewardXp());
+        }
+        if (missionEntry.getRewardCup() > 0) {
+            updateCup(missionEntry.getRewardCup());
+        }
+        return MissionClaimResult.SUCCESS;
     }
 
     public EquipmentChest getEquipmentByKey(int key) {
