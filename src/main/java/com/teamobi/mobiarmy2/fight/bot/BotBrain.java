@@ -143,7 +143,7 @@ public final class BotBrain {
             if (p == null || p == shooter || p == target) {
                 continue;
             }
-            if (p.shouldCollide() && p.getEyeSmokeCount() <= 0 && p.getWidth() > 0 && p.getHeight() > 0) {
+            if (p.shouldCollide() && p.getInvisibleCount() <= 0 && p.getWidth() > 0 && p.getHeight() > 0) {
                 blockers.add(p);
             }
         }

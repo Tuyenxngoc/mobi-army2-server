@@ -188,12 +188,12 @@ class MissingBulletsTest {
         bm.addBullet(parent);
         bm.updateBullets();
 
-        // 1 viên mẹ + đúng 3 viên con (không được tách lần 2 khi viên mẹ chạm đất)
-        assertEquals(4, bm.getBullets().size(), "ItemTenLua must split into 3 children at most once");
+        // 1 viên mẹ + đúng 4 viên con (khớp client BM.java nBull = 5, không tách lần 2 khi viên mẹ chạm đất)
+        assertEquals(5, bm.getBullets().size(), "ItemTenLua must split into 4 children (5 trajectories total) at most once");
     }
 
     @Test
-    void balloonLazerFallsToGroundWhenTargetIsSmokeBlindedInMidAir() throws Exception {
+    void balloonLazerFallsToGroundWhenTargetIsInvisibleInMidAir() throws Exception {
         FightManager fm = new FightManager(null, null, null);
         FightMapManager map = setupMap(fm, 500, 300, 0, 200, 500, 50);
 
@@ -201,7 +201,7 @@ class MissingBulletsTest {
         user.setUserId(11);
         Player target = new Player(fm, (byte) 0, (short) 180, (short) 120, (short) 24, (short) 24, 1000, 0);
         target.setUser(user);
-        target.setEyeSmokeCount((byte) 3); // isCollision() trả về false
+        target.setInvisibleCount((byte) 3); // Vô hình -> isCollision() trả về false
         fm.getPlayers()[0] = target;
         setField(fm, "totalPlayers", 1);
 
@@ -211,7 +211,7 @@ class MissingBulletsTest {
         bm.addBullet(lazer);
         bm.updateBullets();
 
-        assertTrue(lazer.isCollected(), "BalloonLazer must not infinite-loop when target is smoke-blinded in mid-air");
+        assertTrue(lazer.isCollected(), "BalloonLazer must not infinite-loop when target is invisible in mid-air");
         assertEquals(180, lazer.getX());
         assertEquals(200, lazer.getY(), "BalloonLazer must fall onto ground below target");
     }

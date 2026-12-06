@@ -235,13 +235,7 @@ public class FightManager implements IFightManager {
 
                 // Xóa túi đựng item nếu sử dụng
                 byte[] items = snapshot.itemsAt(i);
-                if (items != null) {
-                    for (int j = 4; j < items.length; j++) {
-                        if (items[j] > 0) {
-                            user.updateFightItems((byte) (12 + j - 4), (byte) -1);
-                        }
-                    }
-                }
+                deductUsedBagItems(user, items);
 
                 // Trừ xu cược
                 user.updateXu(-snapshot.money());
@@ -552,6 +546,17 @@ public class FightManager implements IFightManager {
         }
     }
 
+    static void deductUsedBagItems(User user, byte[] items) {
+        if (user == null || items == null) {
+            return;
+        }
+        for (int j = 4; j < items.length; j++) {
+            if (items[j] >= 0) {
+                user.updateFightItems((byte) (12 + j - 4), (byte) -1);
+            }
+        }
+    }
+
     int getFreeGiftBoxCount() {
         return (currentMatch != null && currentMatch.numPlayers() > 2) ? 3 : 2;
     }
@@ -657,32 +662,26 @@ public class FightManager implements IFightManager {
     }
 
     private void sendEyeSmokeUpdate(byte type, byte index) {
-        if (fightWait == null) {
-            return;
-        }
         try {
             Message ms = new Message(Cmd.EYE_SMOKE);
             DataOutputStream ds = ms.writer();
             ds.writeByte(type);// 0: add, 1: remove
             ds.writeByte(index);
             ds.flush();
-            fightWait.sendToTeam(ms);
+            broadcastToTeam(ms);
         } catch (IOException e) {
             e.printStackTrace();
         }
     }
 
     private void sendFreezeUpdate(byte type, byte index) {
-        if (fightWait == null) {
-            return;
-        }
         try {
             Message ms = new Message(Cmd.FREEZE);
             DataOutputStream ds = ms.writer();
             ds.writeByte(type);// 0: add, 1: remove
             ds.writeByte(index);
             ds.flush();
-            fightWait.sendToTeam(ms);
+            broadcastToTeam(ms);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -1025,6 +1024,14 @@ public class FightManager implements IFightManager {
                 sendPoisonUpdate(i);
                 player.setUpdatePoison(false);
             }
+            if (player.isUpdateEyeSmoke()) {
+                sendEyeSmokeUpdate((byte) 0, i);
+                player.setUpdateEyeSmoke(false);
+            }
+            if (player.isUpdateFreeze()) {
+                sendFreezeUpdate((byte) 0, i);
+                player.setUpdateFreeze(false);
+            }
         }
     }
 
@@ -1296,12 +1303,12 @@ public class FightManager implements IFightManager {
      * Combines map terrain with collidable non-target players (including corpses and other bosses)
      * so boss shots arc over obstacles in the line of fire.
      */
-    private TerrainCollider buildBossObstacleCollider(short shooterX, short shooterY, short toX, short toY, short mx, short my) {
+    TerrainCollider buildBossObstacleCollider(short shooterX, short shooterY, short toX, short toY, short mx, short my) {
         List<Player> blockers = new ArrayList<>();
         int limit = Math.min(totalPlayers, players != null ? players.length : 0);
         for (int i = 0; i < limit; i++) {
             Player p = players[i];
-            if (p == null || !p.shouldCollide() || p.getEyeSmokeCount() > 0 || p.getWidth() <= 0 || p.getHeight() <= 0) {
+            if (p == null || !p.shouldCollide() || p.getInvisibleCount() > 0 || p.getWidth() <= 0 || p.getHeight() <= 0) {
                 continue;
             }
             if (p.getX() == shooterX && p.getY() == shooterY) {
@@ -2249,14 +2256,14 @@ public class FightManager implements IFightManager {
         switch (bullet.getBullId()) {
             case 51 -> {// Bom mù
                 if (player.getEyeSmokeCount() <= 0) {
-                    sendEyeSmokeUpdate((byte) 0, player.getIndex());
+                    player.setUpdateEyeSmoke(true);
                 }
                 player.setEyeSmokeCount((byte) 5);
             }
 
             case 54 -> {// Đóng băng
                 if (player.getFreezeCount() <= 0) {
-                    sendFreezeUpdate((byte) 0, player.getIndex());
+                    player.setUpdateFreeze(true);
                 }
                 player.setFreezeCount((byte) 5);
             }

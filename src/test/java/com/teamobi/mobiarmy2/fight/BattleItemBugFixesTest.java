@@ -1,0 +1,308 @@
+package com.teamobi.mobiarmy2.fight;
+
+import com.teamobi.mobiarmy2.constant.Cmd;
+import com.teamobi.mobiarmy2.entity.User;
+import com.teamobi.mobiarmy2.fight.aim.TerrainCollider;
+import com.teamobi.mobiarmy2.fight.bullet.ItemBomMu;
+import com.teamobi.mobiarmy2.fight.bullet.ItemDongBang;
+import com.teamobi.mobiarmy2.fight.bullet.ItemMuaDan;
+import com.teamobi.mobiarmy2.fight.bullet.ItemSaoBang;
+import com.teamobi.mobiarmy2.fight.bullet.ItemTenLua;
+import com.teamobi.mobiarmy2.network.Message;
+import com.teamobi.mobiarmy2.network.MessageSender;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class BattleItemBugFixesTest {
+
+    @Test
+    void itemTenLuaProducesFiveTrajectoriesMatchingClientAndScalesDamageOnce() throws Exception {
+        List<Message> sent = new ArrayList<>();
+        FightManager fm = createFight(sent);
+        Player blue = fm.getPlayers()[0];
+        blue.setDamagePercent(200);
+
+        BulletManager bm = new BulletManager(fm, fm.getFightMapManager());
+        ItemTenLua parent = new ItemTenLua(bm, 200, blue, 50, 100, 10, -5, (byte) 3);
+        bm.addBullet(parent);
+        bm.updateBullets();
+
+        // Client BM.java case 26/27 đọc nBull = 5: 1 viên mẹ [0] + 4 viên con [1..4]
+        assertEquals(5, bm.getBullets().size(), "ItemTenLua must emit 5 trajectories matching client nBull=5");
+        assertEquals(26, bm.getBullets().get(0).getBullId());
+        for (int i = 1; i < 5; i++) {
+            Bullet child = bm.getBullets().get(i);
+            assertEquals(27, child.getBullId());
+            assertEquals(400, child.getDamage(), "Child rocket damage must scale by damagePercent exactly once");
+        }
+
+        fm.abortGame();
+        flushLoop(fm);
+    }
+
+    @Test
+    void itemSaoBangAndItemMuaDanDoNotDoubleScaleDamagePercent() throws Exception {
+        List<Message> sent = new ArrayList<>();
+        FightManager fm = createFight(sent);
+        Player blue = fm.getPlayers()[0];
+        blue.setDamagePercent(200);
+
+        // Item 21 — Sao băng: 1 viên mẹ (23) + 7 viên con (24), sát thương nhân 1 lần (200 * 200% = 400)
+        BulletManager bm = new BulletManager(fm, fm.getFightMapManager());
+        bm.addBullet(new ItemSaoBang(bm, 200, blue, 250, 195, 0, 5));
+        bm.updateBullets();
+        assertEquals(8, bm.getBullets().size());
+        for (int i = 1; i < 8; i++) {
+            assertEquals(24, bm.getBullets().get(i).getBullId());
+            assertEquals(400, bm.getBullets().get(i).getDamage(),
+                    "ItemSaoBang child damage must not be scaled by damagePercent twice");
+        }
+
+        // Item 22 — Mưa đạn: 1 viên mẹ (28) + 13 viên con (29), sát thương nhân 1 lần (200 * 200% = 400)
+        bm.resetBullets();
+        bm.addBullet(new ItemMuaDan(bm, 200, blue, 250, 190, 0, -4));
+        bm.updateBullets();
+        assertEquals(14, bm.getBullets().size());
+        for (int i = 1; i < 14; i++) {
+            assertEquals(29, bm.getBullets().get(i).getBullId());
+            assertEquals(400, bm.getBullets().get(i).getDamage(),
+                    "ItemMuaDan child damage must not be scaled by damagePercent twice");
+        }
+
+        fm.abortGame();
+        flushLoop(fm);
+    }
+
+    @Test
+    void smokeBlindedPlayerStillBlocksBulletsWhileInvisiblePlayerDoesNot() throws Exception {
+        List<Message> sent = new ArrayList<>();
+        FightManager fm = createFight(sent);
+        Player blue = fm.getPlayers()[0];
+        Player red = fm.getPlayers()[1];
+        red.setX((short) 200);
+        red.setY((short) 160); // Đứng trên không để kiểm tra đạn có chạm người hay xuyên xuống đất y=200
+
+        // 1. Dính Bom mù (Item 25): chỉ mù mắt, VẪN va chạm đạn và nhận sát thương bình thường
+        red.setEyeSmokeCount((byte) 5);
+        red.setInvisibleCount((byte) 0);
+        assertTrue(red.isCollision((short) 200, (short) 148),
+                "Smoke-blinded player must still collide with bullets");
+
+        TerrainCollider bossCollider = fm.buildBossObstacleCollider(
+                blue.getX(), blue.getY(), (short) 400, (short) 160, (short) 20, (short) 20);
+        assertTrue(bossCollider.isBlocked(200, 148),
+                "Boss obstacle collider must treat smoke-blinded player as solid");
+
+        BulletManager bm = new BulletManager(fm, fm.getFightMapManager());
+        Bullet b1 = new Bullet(bm, (byte) 0, 200, blue, 170, 148, 5, 0, 0, 0);
+        bm.addBullet(b1);
+        bm.updateBullets();
+        assertTrue(red.getHp() < 1000, "Smoke-blinded player must take damage from direct bullet hit");
+
+        // 2. Bật Vô hình (Item 34): đạn xuyên qua người, không va chạm và không cản đường ngắm
+        red.setHp(1000);
+        red.setEyeSmokeCount((byte) 0);
+        red.setInvisibleCount((byte) 5);
+        assertFalse(red.isCollision((short) 200, (short) 148),
+                "Invisible player must not collide with bullets");
+
+        TerrainCollider bossColliderInv = fm.buildBossObstacleCollider(
+                blue.getX(), blue.getY(), (short) 400, (short) 160, (short) 20, (short) 20);
+        assertFalse(bossColliderInv.isBlocked(200, 148),
+                "Boss obstacle collider must ignore invisible player");
+
+        bm.resetBullets();
+        Bullet b2 = new Bullet(bm, (byte) 0, 200, blue, 200, 120, 0, 5, 0, 0);
+        bm.addBullet(b2);
+        bm.updateBullets();
+        assertEquals(200, b2.getY(), "Bullet must pass through invisible player and hit ground at y=200");
+        assertEquals(1000, red.getHp(), "Invisible player must take 0 damage");
+
+        fm.abortGame();
+        flushLoop(fm);
+    }
+
+    @Test
+    void eyeSmokeAndFreezePacketsAreDeferredUntilTurnFlush() throws Exception {
+        List<Message> sent = new ArrayList<>();
+        FightManager fm = createFight(sent);
+        Player blue = fm.getPlayers()[0];
+        Player red = fm.getPlayers()[1];
+        red.setX((short) 150);
+        red.setY((short) 200);
+
+        BulletManager bm = new BulletManager(fm, fm.getFightMapManager());
+        bm.addBullet(new ItemBomMu(bm, blue, 150, 195, 0, 5));
+        bm.addBullet(new ItemDongBang(bm, blue, 150, 195, 0, 5));
+        bm.updateBullets();
+
+        assertEquals(5, red.getEyeSmokeCount());
+        assertEquals(5, red.getFreezeCount());
+        assertTrue(sent.stream().noneMatch(m -> m.getCommand() == Cmd.EYE_SMOKE || m.getCommand() == Cmd.FREEZE),
+                "EYE_SMOKE and FREEZE must not be sent before FIRE_ARMY finishes");
+
+        setField(fm, "hasActionInTurn", true);
+        fm.doNextTurn();
+
+        Message eyeSmokeMsg = sent.stream()
+                .filter(m -> m.getCommand() == Cmd.EYE_SMOKE)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Expected Cmd.EYE_SMOKE after turn flush"));
+        DataInputStream disSmoke = readPayload(eyeSmokeMsg);
+        assertEquals(0, disSmoke.readByte());
+        assertEquals(1, disSmoke.readByte());
+
+        Message freezeMsg = sent.stream()
+                .filter(m -> m.getCommand() == Cmd.FREEZE)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Expected Cmd.FREEZE after turn flush"));
+        DataInputStream disFreeze = readPayload(freezeMsg);
+        assertEquals(0, disFreeze.readByte());
+        assertEquals(1, disFreeze.readByte());
+
+        fm.abortGame();
+        flushLoop(fm);
+    }
+
+    @Test
+    void doubleShootResetsOnNewTurnWhileDoubleSpeedPersists() throws Exception {
+        List<Message> sent = new ArrayList<>();
+        FightManager fm = createFight(sent);
+        Player blue = fm.getPlayers()[0];
+
+        blue.setDoubleShoot(true);
+        blue.setDoubleSpeed(true);
+        blue.resetValueInNewTurn();
+
+        assertFalse(blue.isDoubleShoot(), "Bắn x2 (Item 2) must reset if unused before next turn");
+        assertTrue(blue.isDoubleSpeed(), "Di chuyển x2 (Item 3) lasts until death and must persist across turns");
+
+        fm.abortGame();
+        flushLoop(fm);
+    }
+
+    @Test
+    void extraBagSlotContainingItemZeroHpDeductsBagItem() {
+        User u = createUser(1);
+        byte[] fightItems = u.getFightItems();
+        fightItems[12] = 3; // Túi 1 (slot 4)
+        fightItems[13] = 3; // Túi 2 (slot 5)
+        fightItems[14] = 3; // Túi 3 (slot 6)
+        fightItems[15] = 3; // Túi 4 (slot 7)
+
+        // Slot 4 chứa Item 0 (HP), slot 5 trống (-1), slot 6 chứa Item 29, slot 7 trống (-1)
+        byte[] matchSlots = new byte[]{0, 1, 2, 3, 0, -1, 29, -1};
+        FightManager.deductUsedBagItems(u, matchSlots);
+
+        assertEquals(2, u.getFightItems()[12], "Bag 1 (id 12) must be deducted when slot 4 holds Item 0 (HP)");
+        assertEquals(3, u.getFightItems()[13], "Bag 2 (id 13) must not be deducted when slot 5 is empty");
+        assertEquals(2, u.getFightItems()[14], "Bag 3 (id 14) must be deducted when slot 6 holds an item");
+        assertEquals(3, u.getFightItems()[15], "Bag 4 (id 15) must not be deducted when slot 7 is empty");
+    }
+
+    private static FightManager createFight(List<Message> captured) throws Exception {
+        MessageSender noopSender = new MessageSender(null) {
+            @Override
+            public void sendTo(User user, Message ms) {
+                captured.add(ms);
+            }
+        };
+        FightManager fm = new FightManager(null, null, noopSender) {
+            @Override
+            void broadcastToTeam(Message ms) {
+                captured.add(ms);
+            }
+        };
+
+        FightMapManager map = fm.getFightMapManager();
+        map.getMapTiles().clear();
+        map.getHoles().clear();
+        setField(map, "width", (short) 500);
+        setField(map, "height", (short) 300);
+        int[] pixels = new int[500 * 50];
+        Arrays.fill(pixels, 0xff808080);
+        map.addNewTiles(new MapTile(1, (short) 0, (short) 200, new ImageData(500, 50, pixels), true));
+
+        Player blue = new Player(fm, 0, 100, 200, 1000, 1000, (short) 0, (byte) 0, true);
+        blue.setUser(createUser(1));
+        blue.setClanItems(new boolean[20]);
+
+        Player red = new Player(fm, 1, 300, 200, 1000, 1000, (short) 0, (byte) 0, false);
+        red.setUser(createUser(2));
+        red.setClanItems(new boolean[20]);
+
+        fm.getPlayers()[0] = blue;
+        fm.getPlayers()[1] = red;
+        setField(fm, "totalPlayers", 8);
+        setField(fm, "playerTurn", 0);
+        setField(fm, "bossTurn", 7);
+        setField(fm, "isBossTurn", false);
+        setField(fm, "turnCount", 2);
+        setField(fm, "startTime", System.currentTimeMillis());
+        setField(fm, "phase", FightPhase.PLAYER_ACTION);
+        MatchStartSnapshot snapshot = new MatchStartSnapshot(
+                1L, (byte) 0, (byte) 1, 0, (byte) 2, false,
+                new User[8], new byte[8][8]);
+        setField(fm, "currentMatch", snapshot);
+        return fm;
+    }
+
+    private static User createUser(int id) {
+        MessageSender noop = new MessageSender(null) {
+            @Override
+            public void sendTo(User user, Message ms) {
+            }
+        };
+        User u = new User(null, noop);
+        u.setUserId(id);
+        u.setUsername("user" + id);
+        u.setActiveCharacterId((byte) 0);
+        u.setLevels(new int[10]);
+        u.setXps(new int[10]);
+        u.setPoints(new int[10]);
+        u.setAddedPoints(new short[10][5]);
+        u.setFightItems(new byte[36]);
+        return u;
+    }
+
+    private static DataInputStream readPayload(Message msg) {
+        return new DataInputStream(new ByteArrayInputStream(msg.getData()));
+    }
+
+    private static void setField(Object target, String fieldName, Object value) throws Exception {
+        Class<?> cls = target.getClass();
+        while (cls != null) {
+            try {
+                Field f = cls.getDeclaredField(fieldName);
+                f.setAccessible(true);
+                f.set(target, value);
+                return;
+            } catch (NoSuchFieldException e) {
+                cls = cls.getSuperclass();
+            }
+        }
+        throw new NoSuchFieldException(fieldName);
+    }
+
+    private static void flushLoop(FightManager fm) throws Exception {
+        Field f = FightManager.class.getDeclaredField("fightLoop");
+        f.setAccessible(true);
+        ScheduledExecutorService loop = (ScheduledExecutorService) f.get(fm);
+        CountDownLatch latch = new CountDownLatch(1);
+        loop.submit(latch::countDown);
+        assertTrue(latch.await(5, TimeUnit.SECONDS), "fightLoop did not finish in time");
+    }
+}

@@ -138,9 +138,8 @@ class SpecialBulletMapDiggingTest {
         assertEquals(5, target.getEyeSmokeCount());
         assertEquals(1000, target.getHp(), "Smoke bomb must deal 0 damage");
 
-        // 2. Đóng băng (54): đào hố + đóng băng, không mất máu (damage = 0)
+        // 2. Đóng băng (54): mục tiêu đang dính bom mù vẫn bị bắn trúng bình thường + đào hố + đóng băng (damage = 0)
         bm.resetBullets();
-        target.setEyeSmokeCount((byte) 0);
         bm.addBullet(new ItemDongBang(bm, shooter, 150, 195, 0, 5));
         bm.updateBullets();
         assertTrue(map.getHoles().stream().anyMatch(h -> h.holeType() == 54));
@@ -263,7 +262,7 @@ class SpecialBulletMapDiggingTest {
         parent.update();
 
         assertTrue(parent.isCollected());
-        assertEquals(4, bm.getBullets().size(), "Must spawn 3 child bullets on ground hit");
+        assertEquals(5, bm.getBullets().size(), "Must spawn 4 child bullets on ground hit (matching client nBull=5)");
         assertTrue(map.getHoles().stream().anyMatch(h -> h.holeType() == 26),
                 "Parent bullet 26 must dig hole at impact point matching client Bullet.explode case 26");
         assertEquals(1000, target.getHp(), "Parent bullet 26 must not deal direct damage (only children deal damage)");

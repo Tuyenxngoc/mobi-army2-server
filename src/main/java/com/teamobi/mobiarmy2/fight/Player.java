@@ -75,6 +75,8 @@ public class Player {
     protected boolean isUpdateHP;
     protected boolean isUpdateAngry;
     protected boolean isUpdatePoison;
+    protected boolean isUpdateEyeSmoke;
+    protected boolean isUpdateFreeze;
     protected boolean isUpdateXP;
     protected boolean isUpdateCup;
 
@@ -373,7 +375,7 @@ public class Player {
     }
 
     public boolean isCollision(short x, short y) {
-        if (eyeSmokeCount > 0) {
+        if (invisibleCount > 0) {
             return false;
         }
         return Utils.inRegion(x, y, this.x - this.width / 2, this.y - this.height, this.width, this.height);
@@ -567,6 +569,7 @@ public class Player {
     public synchronized void resetValueInNewTurn() {
         itemUsed = false;
         isUsePow = false;
+        isDoubleShoot = false;
         usedItemId = -1;
         stamina = 60;
         steps = 0;
