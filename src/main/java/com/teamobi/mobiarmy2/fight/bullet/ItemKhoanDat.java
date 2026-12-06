@@ -6,10 +6,10 @@ import com.teamobi.mobiarmy2.fight.FightMapManager;
 import com.teamobi.mobiarmy2.fight.Player;
 import com.teamobi.mobiarmy2.fight.Point;
 
-public class ItemKhoangDat extends Bullet {
+public class ItemKhoanDat extends Bullet {
     private final int maxFrame;
 
-    public ItemKhoangDat(BulletManager bulletManager, Player player, byte force) {
+    public ItemKhoanDat(BulletManager bulletManager, Player player, byte force) {
         super(bulletManager, (byte) 30, 0, player, player.getX(), player.getY() + 8, 0, 2, 0, 0);
         this.maxFrame = Math.max(1, force * 2);
         this.canSuperType = false;

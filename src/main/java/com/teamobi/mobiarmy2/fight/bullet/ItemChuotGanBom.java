@@ -3,12 +3,12 @@ package com.teamobi.mobiarmy2.fight.bullet;
 import com.teamobi.mobiarmy2.fight.*;
 
 // Item chuột gắn bom
-public class BombMouseBullet extends Bullet {
+public class ItemChuotGanBom extends Bullet {
     private final int lifeTime;
     private final boolean moveRight;
     private int fallSpeed;
 
-    public BombMouseBullet(BulletManager bullMNG, int satThuong, Player pl, int x, int y, byte force, boolean moveRight) {
+    public ItemChuotGanBom(BulletManager bullMNG, int satThuong, Player pl, int x, int y, byte force, boolean moveRight) {
         super(bullMNG, (byte) 22, satThuong, pl, moveRight ? (x + 1) : (x - 1), y, 0, 0, 0, 0);
         this.lifeTime = force * 3;
         this.moveRight = moveRight;

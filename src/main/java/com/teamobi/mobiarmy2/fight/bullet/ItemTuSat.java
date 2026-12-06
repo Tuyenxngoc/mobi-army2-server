@@ -6,9 +6,9 @@ import com.teamobi.mobiarmy2.fight.Player;
 import com.teamobi.mobiarmy2.fight.Point;
 
 // Item tự sát
-public class SuicideItem extends Bullet {
+public class ItemTuSat extends Bullet {
 
-    public SuicideItem(BulletManager bulletManager, int damage, Player player) {
+    public ItemTuSat(BulletManager bulletManager, int damage, Player player) {
         super(bulletManager, (byte) 50, damage, player, player.getX(), player.getY() - 12, 0, 0, 0, 0);
     }
 

@@ -6,8 +6,8 @@ import com.teamobi.mobiarmy2.fight.FightMapManager;
 import com.teamobi.mobiarmy2.fight.Player;
 import com.teamobi.mobiarmy2.fight.Point;
 
-public class ItemKhoangDat2 extends Bullet {
-    public ItemKhoangDat2(BulletManager bulletManager, int damage, Player player, int x, int y, int vx, int vy) {
+public class ItemKhoanDat2 extends Bullet {
+    public ItemKhoanDat2(BulletManager bulletManager, int damage, Player player, int x, int y, int vx, int vy) {
         super(bulletManager, (byte) 52, damage, player, x, y, vx, vy, 10, 100);
         this.canPassThroughMap = true;
     }

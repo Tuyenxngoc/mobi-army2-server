@@ -253,7 +253,7 @@ public class BulletFactory {
                     if (pl.getUsedItemId() != 18) {
                         return bullets;
                     }
-                    bullets.add(new BombMouseBullet(bulletManager, 500, pl, x, y, force, angle < 89));
+                    bullets.add(new ItemChuotGanBom(bulletManager, 500, pl, x, y, force, angle < 89));
                 }
 
                 // Item Sao Bang
@@ -296,7 +296,7 @@ public class BulletFactory {
                         return bullets;
                     }
                     pl.setLucky(false);
-                    bullets.add(new ItemKhoangDat(bulletManager, pl, force));
+                    bullets.add(new ItemKhoanDat(bulletManager, pl, force));
                 }
 
                 // Big boom bum
@@ -458,7 +458,7 @@ public class BulletFactory {
                     if (pl.getUsedItemId() != 24) {
                         return bullets;
                     }
-                    bullets.add(new SuicideItem(bulletManager, 1500, pl));
+                    bullets.add(new ItemTuSat(bulletManager, 1500, pl));
                 }
 
                 // Item bom mu
@@ -475,7 +475,7 @@ public class BulletFactory {
                     if (pl.getUsedItemId() != 26) {
                         return bullets;
                     }
-                    bullets.add(new ItemKhoangDat2(bulletManager, 500, pl, x, y, vx, vy));
+                    bullets.add(new ItemKhoanDat2(bulletManager, 500, pl, x, y, vx, vy));
                 }
 
                 // Item Dong Bang

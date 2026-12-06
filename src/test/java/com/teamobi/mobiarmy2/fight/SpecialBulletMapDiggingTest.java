@@ -4,8 +4,8 @@ import com.teamobi.mobiarmy2.entity.User;
 import com.teamobi.mobiarmy2.fight.bullet.ItemBomHenGio;
 import com.teamobi.mobiarmy2.fight.bullet.ItemBomMu;
 import com.teamobi.mobiarmy2.fight.bullet.ItemDongBang;
-import com.teamobi.mobiarmy2.fight.bullet.ItemKhoangDat;
-import com.teamobi.mobiarmy2.fight.bullet.ItemKhoangDat2;
+import com.teamobi.mobiarmy2.fight.bullet.ItemKhoanDat;
+import com.teamobi.mobiarmy2.fight.bullet.ItemKhoanDat2;
 import com.teamobi.mobiarmy2.fight.bullet.ItemKhoiDoc;
 import com.teamobi.mobiarmy2.fight.bullet.ItemTenLua;
 import com.teamobi.mobiarmy2.fight.bullet.ItemToNhen;
@@ -32,7 +32,7 @@ class SpecialBulletMapDiggingTest {
 
         BulletManager bm = new BulletManager(fm, map);
         // Bắn ngang xuyên qua tường đất -> đạn không dừng ở mép tường mà đào hầm qua đất
-        ItemKhoangDat2 drill = new ItemKhoangDat2(bm, 500, shooter, 50, 150, 15, 0);
+        ItemKhoanDat2 drill = new ItemKhoanDat2(bm, 500, shooter, 50, 150, 15, 0);
         bm.addBullet(drill);
         bm.updateBullets();
 
@@ -74,7 +74,7 @@ class SpecialBulletMapDiggingTest {
         BulletManager bm = new BulletManager(fm, map);
         // Khởi tạo tại y = player.y + 8 = 108; frame 1: checkY = 110 -> tâm hố đầu là 110 - 5 = 105 (mask h32x26 khoét tới ~y=117).
         // Với force = 6 (maxFrame = 12), checkY đi tới 132 -> phải đào thêm hố mới sau khi vượt đáy hố đầu.
-        ItemKhoangDat drill = new ItemKhoangDat(bm, shooter, (byte) 6);
+        ItemKhoanDat drill = new ItemKhoanDat(bm, shooter, (byte) 6);
         bm.addBullet(drill);
         bm.updateBullets();
 
@@ -88,7 +88,7 @@ class SpecialBulletMapDiggingTest {
 
         // force = 0 vẫn phải kết thúc an toàn, không lặp vô hạn
         bm.resetBullets();
-        ItemKhoangDat zeroForce = new ItemKhoangDat(bm, shooter, (byte) 0);
+        ItemKhoanDat zeroForce = new ItemKhoanDat(bm, shooter, (byte) 0);
         bm.addBullet(zeroForce);
         bm.updateBullets();
         assertTrue(zeroForce.isCollected());
