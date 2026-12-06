@@ -8,6 +8,7 @@ import com.teamobi.mobiarmy2.fight.TrainingManager;
 import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.MessageSender;
 import com.teamobi.mobiarmy2.network.Session;
+import com.teamobi.mobiarmy2.server.DailyMissionManager;
 import com.teamobi.mobiarmy2.server.EquipmentManager;
 import com.teamobi.mobiarmy2.server.SpecialItemManager;
 import com.teamobi.mobiarmy2.server.UserXpManager;
@@ -18,7 +19,9 @@ import lombok.Setter;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -56,6 +59,7 @@ public class User {
     private int[][] equipData;
     private int[] mission;
     private byte[] missionLevel;
+    private DailyMissionState dailyMissionState;
     private EquipmentChest[][] characterEquips;
     private Set<Integer> friends;
     private Map<Byte, SpecialItemChest> specialItemChest;
@@ -477,6 +481,131 @@ public class User {
         }
         if (missionEntry.getRewardCup() > 0) {
             updateCup(missionEntry.getRewardCup());
+        }
+        return MissionClaimResult.SUCCESS;
+    }
+
+    public synchronized DailyMissionState ensureDailyMissionsCurrent() {
+        return ensureDailyMissionsCurrent(LocalDate.now());
+    }
+
+    /**
+     * Đảm bảo bộ nhiệm vụ hằng ngày của người chơi luôn là của ngày {@code today}.
+     * Nếu chưa có hoặc đã sang ngày mới (kể cả khi đang treo online qua 00:00),
+     * tự động random lại bộ nhiệm vụ mới và đánh dấu dirty để lưu DB.
+     */
+    public synchronized DailyMissionState ensureDailyMissionsCurrent(LocalDate today) {
+        if (bot || today == null) {
+            return null;
+        }
+        if (DailyMissionManager.DAILY_MISSIONS.isEmpty() || DailyMissionManager.DAILY_MISSION_COUNT <= 0) {
+            return dailyMissionState;
+        }
+        if (dailyMissionState == null
+                || dailyMissionState.getDate() == null
+                || !dailyMissionState.getDate().equals(today)
+                || dailyMissionState.getEntries() == null
+                || dailyMissionState.getEntries().isEmpty()) {
+            List<DailyMission> picked = DailyMissionManager.pickRandomDailyMissions(
+                    DailyMissionManager.DAILY_MISSION_COUNT);
+            DailyMissionState fresh = new DailyMissionState();
+            fresh.setDate(today);
+            List<DailyMissionState.Entry> entries = new ArrayList<>(picked.size());
+            for (DailyMission dm : picked) {
+                entries.add(new DailyMissionState.Entry(dm.getId(), 0, false));
+            }
+            fresh.setEntries(entries);
+            dailyMissionState = fresh;
+            markDirty();
+        }
+        return dailyMissionState;
+    }
+
+    public synchronized void updateDailyMission(byte dailyMissionType, int quantity) {
+        updateDailyMission(dailyMissionType, quantity, LocalDate.now());
+    }
+
+    public synchronized void updateDailyMission(byte dailyMissionType, int quantity, LocalDate today) {
+        if (bot || quantity <= 0) {
+            return;
+        }
+        DailyMissionState state = ensureDailyMissionsCurrent(today);
+        if (state == null || state.getEntries() == null) {
+            return;
+        }
+        boolean updated = false;
+        for (DailyMissionState.Entry entry : state.getEntries()) {
+            if (entry.isClaimed()) {
+                continue;
+            }
+            DailyMission template = DailyMissionManager.getMissionById(entry.getMissionId());
+            if (template == null || template.getType() != dailyMissionType) {
+                continue;
+            }
+            int cap = template.getRequirement();
+            if (entry.getProgress() >= cap) {
+                continue;
+            }
+            long sum = (long) entry.getProgress() + quantity;
+            int next = sum > cap ? cap : (int) sum;
+            if (next != entry.getProgress()) {
+                entry.setProgress(next);
+                updated = true;
+            }
+        }
+        if (updated) {
+            markDirty();
+        }
+    }
+
+    public synchronized MissionClaimResult claimDailyMission(byte protocolMissionId) {
+        return claimDailyMission(protocolMissionId, LocalDate.now());
+    }
+
+    public synchronized MissionClaimResult claimDailyMission(byte protocolMissionId, LocalDate today) {
+        if (bot || protocolMissionId >= 0 || protocolMissionId == Byte.MIN_VALUE) {
+            return MissionClaimResult.NOT_FOUND;
+        }
+        DailyMissionState state = ensureDailyMissionsCurrent(today);
+        if (state == null || state.getEntries() == null) {
+            return MissionClaimResult.NOT_FOUND;
+        }
+        byte dailyId = (byte) -protocolMissionId;
+        DailyMission template = DailyMissionManager.getMissionById(dailyId);
+        if (template == null) {
+            return MissionClaimResult.NOT_FOUND;
+        }
+        DailyMissionState.Entry targetEntry = null;
+        for (DailyMissionState.Entry entry : state.getEntries()) {
+            if (entry.getMissionId() == dailyId) {
+                targetEntry = entry;
+                break;
+            }
+        }
+        if (targetEntry == null) {
+            return MissionClaimResult.NOT_FOUND;
+        }
+        if (targetEntry.isClaimed()) {
+            return MissionClaimResult.ALREADY_COMPLETED;
+        }
+        if (targetEntry.getProgress() < template.getRequirement()) {
+            return MissionClaimResult.NOT_COMPLETED;
+        }
+
+        targetEntry.setClaimed(true);
+        markDirty();
+
+        if (template.getRewardXu() > 0) {
+            updateXu(template.getRewardXu());
+        }
+        if (template.getRewardLuong() > 0) {
+            updateLuong(template.getRewardLuong());
+        }
+        if (template.getRewardXp() > 0) {
+            updateXp(template.getRewardXp());
+        }
+        if (template.getRewardCup() > 0) {
+            updateCup(template.getRewardCup());
         }
         return MissionClaimResult.SUCCESS;
     }

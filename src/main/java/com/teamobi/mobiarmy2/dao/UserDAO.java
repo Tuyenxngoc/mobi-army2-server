@@ -6,6 +6,7 @@ import com.teamobi.mobiarmy2.dto.FriendDTO;
 import com.teamobi.mobiarmy2.dto.UserDTO;
 import com.teamobi.mobiarmy2.dto.json.EquipmentChestJson;
 import com.teamobi.mobiarmy2.dto.json.SpecialItemChestJson;
+import com.teamobi.mobiarmy2.entity.DailyMissionState;
 import com.teamobi.mobiarmy2.entity.EquipmentChest;
 import com.teamobi.mobiarmy2.entity.SpecialItemChest;
 import com.teamobi.mobiarmy2.entity.User;
@@ -139,6 +140,7 @@ public class UserDAO {
                 "`is_online` = ?, " +
                 "`missions` = ?, " +
                 "`mission_levels` = ?, " +
+                "`daily_missions` = ?, " +
                 "`top_earnings_xu` = ?, " +
                 "`active_user_character_id` = ?, " +
                 "`materials_purchased` = ?, " +
@@ -158,14 +160,15 @@ public class UserDAO {
             statement.setBoolean(8, false);
             statement.setString(9, gson.toJson(user.getMission()));
             statement.setString(10, gson.toJson(user.getMissionLevel()));
-            statement.setInt(11, user.getTopEarningsXu());
-            statement.setLong(12, user.getUserCharacterIds()[user.getActiveCharacterId()]);
-            statement.setByte(13, user.getMaterialsPurchased());
-            statement.setShort(14, user.getEquipmentPurchased());
-            statement.setObject(15, user.getXpX2Time());
-            statement.setObject(16, LocalDateTime.now());
-            statement.setInt(17, user.getEventPoint());
-            statement.setInt(18, user.getUserId());
+            statement.setString(11, serializeDailyMissionState(user.getDailyMissionState()));
+            statement.setInt(12, user.getTopEarningsXu());
+            statement.setLong(13, user.getUserCharacterIds()[user.getActiveCharacterId()]);
+            statement.setByte(14, user.getMaterialsPurchased());
+            statement.setShort(15, user.getEquipmentPurchased());
+            statement.setObject(16, user.getXpX2Time());
+            statement.setObject(17, LocalDateTime.now());
+            statement.setInt(18, user.getEventPoint());
+            statement.setInt(19, user.getUserId());
             statement.executeUpdate();
         }
     }
@@ -184,7 +187,7 @@ public class UserDAO {
                 "u.user_id, u.xu, u.luong, u.cup, u.event_points, " +
                 "u.materials_purchased, u.equipment_purchased, " +
                 "u.fight_items, u.equipment_chest, u.special_item_chest, " +
-                "u.friends, u.missions, u.mission_levels, " +
+                "u.friends, u.missions, u.mission_levels, u.daily_missions, " +
                 "u.x2_xp_time, u.daily_reward_time, u.top_earnings_xu, " +
                 "u.is_chest_locked, u.is_invitation_locked, " +
                 "uc.character_id, uc.user_character_id, uc.level, " +
@@ -272,6 +275,9 @@ public class UserDAO {
                     //Dữ liệu cấp nhiệm vụ
                     byte[] missionLevels = gson.fromJson(resultSet.getString("mission_levels"), byte[].class);
                     userDTO.setMissionLevel(normalizeMissionLevels(missionLevels, desiredSizeMission));
+
+                    //Dữ liệu nhiệm vụ hằng ngày
+                    userDTO.setDailyMissionState(parseDailyMissionState(resultSet.getString("daily_missions")));
 
                     userDTO.setXpX2Time(Utils.getLocalDateTimeFromTimestamp(resultSet, "x2_xp_time"));
                     userDTO.setDailyRewardTime(Utils.getLocalDateTimeFromTimestamp(resultSet, "daily_reward_time"));
@@ -425,5 +431,24 @@ public class UserDAO {
             }
         }
         return normalized;
+    }
+
+    public static String serializeDailyMissionState(DailyMissionState state) {
+        if (state == null) {
+            return null;
+        }
+        return GsonUtil.getInstance().toJson(state);
+    }
+
+    public static DailyMissionState parseDailyMissionState(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return GsonUtil.getInstance().fromJson(json, DailyMissionState.class);
+        } catch (Exception e) {
+            log.warn("Invalid daily_missions JSON, resetting on next ensure: {}", e.getMessage());
+            return null;
+        }
     }
 }

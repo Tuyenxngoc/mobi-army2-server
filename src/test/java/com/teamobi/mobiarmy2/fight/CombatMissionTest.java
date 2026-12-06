@@ -1,6 +1,9 @@
 package com.teamobi.mobiarmy2.fight;
 
+import com.teamobi.mobiarmy2.constant.DailyMissionType;
 import com.teamobi.mobiarmy2.constant.MatchResult;
+import com.teamobi.mobiarmy2.entity.DailyMission;
+import com.teamobi.mobiarmy2.entity.DailyMissionState;
 import com.teamobi.mobiarmy2.entity.FightItem;
 import com.teamobi.mobiarmy2.entity.LevelXpRequired;
 import com.teamobi.mobiarmy2.entity.SpecialItem;
@@ -10,6 +13,7 @@ import com.teamobi.mobiarmy2.fight.boss.GiftBoxFalling;
 import com.teamobi.mobiarmy2.fight.boss.UFOPet;
 import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.MessageSender;
+import com.teamobi.mobiarmy2.server.DailyMissionManager;
 import com.teamobi.mobiarmy2.server.FightItemManager;
 import com.teamobi.mobiarmy2.server.SpecialItemManager;
 import com.teamobi.mobiarmy2.server.UserXpManager;
@@ -69,6 +73,7 @@ class CombatMissionTest {
 
     @AfterEach
     void tearDown() {
+        DailyMissionManager.clear();
         for (ScheduledExecutorService loop : createdLoops) {
             loop.shutdownNow();
         }
@@ -428,6 +433,64 @@ class CombatMissionTest {
 
         fm.abortGame();
         flushLoop(fm);
+    }
+
+    @Test
+    void fightManagerDailyMissionHooksCreditPlayWinPvpBossAndItemUsage() throws Exception {
+        DailyMissionManager.clear();
+        DailyMissionManager.DAILY_MISSION_COUNT = 5;
+        DailyMissionManager.addMission(new DailyMission((byte) 1, DailyMissionType.PLAY_MATCH, "[Ngày] Chơi 3 ván", 3, "r", 0, 0, 0, 0));
+        DailyMissionManager.addMission(new DailyMission((byte) 2, DailyMissionType.WIN_MATCH, "[Ngày] Thắng 2 ván", 2, "r", 0, 0, 0, 0));
+        DailyMissionManager.addMission(new DailyMission((byte) 3, DailyMissionType.WIN_PVP, "[Ngày] Thắng 2 PvP", 2, "r", 0, 0, 0, 0));
+        DailyMissionManager.addMission(new DailyMission((byte) 4, DailyMissionType.WIN_BOSS, "[Ngày] Thắng 1 Boss", 1, "r", 0, 0, 0, 0));
+        DailyMissionManager.addMission(new DailyMission((byte) 5, DailyMissionType.USE_FIGHT_ITEM, "[Ngày] Dùng 2 item", 2, "r", 0, 0, 0, 0));
+
+        // 1. Valid PvP win: winner gets PLAY_MATCH + WIN_MATCH + WIN_PVP; loser gets only PLAY_MATCH
+        FightManager pvpFm = createFight(false, (byte) 1, 2, 10_000L);
+        Player blue = addPlayer(pvpFm, 0, true, (byte) 0, false, 100, 200);
+        Player red = addPlayer(pvpFm, 1, false, (byte) 1, false, 300, 200);
+        blue.getUser().ensureDailyMissionsCurrent();
+        red.getUser().ensureDailyMissionsCurrent();
+
+        // Use a real fight item (item 0 = heal) -> credits USE_FIGHT_ITEM; Pow (100) must NOT
+        blue.setItems(new byte[]{0, -1, -1, -1, -1, -1, -1, -1});
+        blue.getUser().getFightItems()[0] = 5;
+        blue.setAngry((byte) 100);
+        pvpFm.useItem(blue.getUser().getUserId(), (byte) 0);
+        flushLoop(pvpFm);
+        assertEquals(1, dailyProgress(blue.getUser(), (byte) 5), "Using fight item must credit USE_FIGHT_ITEM");
+
+        invokeFightComplete(pvpFm, MatchResult.BLUE_WIN);
+        assertEquals(1, dailyProgress(blue.getUser(), (byte) 1));
+        assertEquals(1, dailyProgress(blue.getUser(), (byte) 2));
+        assertEquals(1, dailyProgress(blue.getUser(), (byte) 3));
+        assertEquals(0, dailyProgress(blue.getUser(), (byte) 4));
+
+        assertEquals(1, dailyProgress(red.getUser(), (byte) 1), "Loser of valid match still credits PLAY_MATCH");
+        assertEquals(0, dailyProgress(red.getUser(), (byte) 2), "Loser must NOT credit WIN_MATCH");
+        assertEquals(0, dailyProgress(red.getUser(), (byte) 3), "Loser must NOT credit WIN_PVP");
+        pvpFm.abortGame();
+        flushLoop(pvpFm);
+
+        // 2. Valid Boss win: credits PLAY_MATCH + WIN_MATCH + WIN_BOSS (NOT WIN_PVP)
+        FightManager bossFm = createFight(true, (byte) 35, 1, 10_000L);
+        Player bossPlayer = addPlayer(bossFm, 0, true, (byte) 0, false, 100, 200);
+        bossPlayer.getUser().ensureDailyMissionsCurrent();
+        invokeFightComplete(bossFm, MatchResult.BLUE_WIN);
+        assertEquals(1, dailyProgress(bossPlayer.getUser(), (byte) 1));
+        assertEquals(1, dailyProgress(bossPlayer.getUser(), (byte) 2));
+        assertEquals(0, dailyProgress(bossPlayer.getUser(), (byte) 3));
+        assertEquals(1, dailyProgress(bossPlayer.getUser(), (byte) 4));
+        bossFm.abortGame();
+        flushLoop(bossFm);
+    }
+
+    private static int dailyProgress(User user, byte dailyMissionId) {
+        return user.getDailyMissionState().getEntries().stream()
+                .filter(e -> e.getMissionId() == dailyMissionId)
+                .findFirst()
+                .map(DailyMissionState.Entry::getProgress)
+                .orElse(-1);
     }
 
     // ==================== Helpers ====================

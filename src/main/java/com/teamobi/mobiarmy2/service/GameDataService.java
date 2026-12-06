@@ -34,10 +34,11 @@ public class GameDataService {
     private final FormulaDAO formulaDAO;
     private final PaymentDAO paymentDAO;
     private final MissionDAO missionDAO;
+    private final DailyMissionDAO dailyMissionDAO;
     private final ExperienceLevelDAO experienceLevelDAO;
     private final FabricateItemDAO fabricateItemDAO;
 
-    public GameDataService(MapDAO mapDAO, CharacterDAO characterDAO, EquipmentDAO equipmentDAO, CaptionLevelDAO captionLevelDAO, FightItemDAO fightItemDAO, ClanShopDAO clanShopDAO, SpecialItemDAO specialItemDAO, FormulaDAO formulaDAO, PaymentDAO paymentDAO, MissionDAO missionDAO, ExperienceLevelDAO experienceLevelDAO, FabricateItemDAO fabricateItemDAO) {
+    public GameDataService(MapDAO mapDAO, CharacterDAO characterDAO, EquipmentDAO equipmentDAO, CaptionLevelDAO captionLevelDAO, FightItemDAO fightItemDAO, ClanShopDAO clanShopDAO, SpecialItemDAO specialItemDAO, FormulaDAO formulaDAO, PaymentDAO paymentDAO, MissionDAO missionDAO, DailyMissionDAO dailyMissionDAO, ExperienceLevelDAO experienceLevelDAO, FabricateItemDAO fabricateItemDAO) {
         this.mapDAO = mapDAO;
         this.characterDAO = characterDAO;
         this.equipmentDAO = equipmentDAO;
@@ -48,6 +49,7 @@ public class GameDataService {
         this.formulaDAO = formulaDAO;
         this.paymentDAO = paymentDAO;
         this.missionDAO = missionDAO;
+        this.dailyMissionDAO = dailyMissionDAO;
         this.experienceLevelDAO = experienceLevelDAO;
         this.fabricateItemDAO = fabricateItemDAO;
     }
@@ -217,6 +219,7 @@ public class GameDataService {
         formulaDAO.loadAll();
         paymentDAO.loadAll();
         missionDAO.loadAll();
+        dailyMissionDAO.loadAll();
         experienceLevelDAO.loadAll();
         fabricateItemDAO.loadAll();
     }

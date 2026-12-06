@@ -2,6 +2,7 @@ package com.teamobi.mobiarmy2.network.handler;
 
 import com.teamobi.mobiarmy2.config.ServerConfig;
 import com.teamobi.mobiarmy2.constant.Cmd;
+import com.teamobi.mobiarmy2.constant.DailyMissionType;
 import com.teamobi.mobiarmy2.constant.GameConstants;
 import com.teamobi.mobiarmy2.constant.GameString;
 import com.teamobi.mobiarmy2.constant.UserAction;
@@ -326,6 +327,7 @@ public class InventoryMessageHandler extends BaseMessageHandler {
         if (upgradedItem == null || !upgradedItem.isGem() || quantity <= 0) {
             return;
         }
+        us().updateDailyMission(DailyMissionType.UPGRADE_GEM, quantity);
         switch (upgradedItem.getId() % 10) {
             case 7 -> us().updateMission(9, quantity);  // Tạo ngọc cấp 8
             case 8 -> us().updateMission(10, quantity); // Tạo ngọc cấp 9

@@ -261,6 +261,9 @@ public class AuthMessageHandler extends BaseMessageHandler {
             userDAO.setDailyRewardTime(us().getUserId(), LocalDateTime.now());
         }
 
+        // Khởi tạo / làm mới nhiệm vụ hằng ngày nếu chưa có hoặc đã sang ngày mới
+        us().ensureDailyMissionsCurrent();
+
         //Đánh dấu trạng thái online
         userDAO.setOnline(userDTO.getUserId(), Boolean.TRUE);
 
@@ -282,6 +285,7 @@ public class AuthMessageHandler extends BaseMessageHandler {
         us().setFriends(userDTO.getFriends());
         us().setMission(userDTO.getMission());
         us().setMissionLevel(userDTO.getMissionLevel());
+        us().setDailyMissionState(userDTO.getDailyMissionState());
         us().setSpecialItemChest(userDTO.getSpecialItemChest());
         us().setEquipmentChest(userDTO.getEquipmentChest());
         us().setFightItems(userDTO.getItems());

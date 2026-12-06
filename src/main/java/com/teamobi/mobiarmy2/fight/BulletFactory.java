@@ -1,5 +1,6 @@
 package com.teamobi.mobiarmy2.fight;
 
+import com.teamobi.mobiarmy2.constant.DailyMissionType;
 import com.teamobi.mobiarmy2.fight.aim.BulletProfile;
 import com.teamobi.mobiarmy2.fight.boss.UFOPet;
 import com.teamobi.mobiarmy2.fight.bullet.*;
@@ -162,6 +163,7 @@ public class BulletFactory {
                     }
                     if (pl.getUser() != null) {
                         pl.getUser().updateMission(5, 1);
+                        pl.getUser().updateDailyMission(DailyMissionType.THROW_B52, 1);
                     }
                     bullets.add(new ItemBomB52(bulletManager, 600, pl, x, y, vx, vy));
                 }

@@ -1,5 +1,6 @@
 package com.teamobi.mobiarmy2.fight;
 
+import com.teamobi.mobiarmy2.constant.DailyMissionType;
 import com.teamobi.mobiarmy2.entity.User;
 import com.teamobi.mobiarmy2.fight.boss.GiftBox;
 import com.teamobi.mobiarmy2.fight.boss.GiftBoxFalling;
@@ -544,6 +545,7 @@ public class Player {
         }
         if (dealer.getUser() != null) {
             dealer.getUser().updateMission(1, actualDamage);
+            dealer.getUser().updateDailyMission(DailyMissionType.DEAL_DAMAGE, actualDamage);
         }
     }
 
@@ -585,6 +587,9 @@ public class Player {
         // Chỉ cộng nhiệm vụ hạ gục, XP và Cup nếu hạ gục kẻ địch
         if (killer.isTeamBlue() != this.isTeamBlue()) {
             if (killer.getUser() != null) {
+                if (!(this instanceof GiftBox) && !(this instanceof GiftBoxFalling)) {
+                    killer.getUser().updateDailyMission(DailyMissionType.KILL_ENEMY, 1);
+                }
                 switch (characterId) {
                     case 6 -> killer.getUser().updateMission(7, 1); // Chicky -> mission 7
                     case 7 -> killer.getUser().updateMission(6, 1); // Tarzan -> mission 6

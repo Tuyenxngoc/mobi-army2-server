@@ -4,6 +4,7 @@ import com.teamobi.mobiarmy2.config.HikariCPConfig;
 import com.teamobi.mobiarmy2.config.ServerConfig;
 import com.teamobi.mobiarmy2.dao.*;
 import com.teamobi.mobiarmy2.network.MessageSender;
+import com.teamobi.mobiarmy2.server.DailyMissionManager;
 import com.teamobi.mobiarmy2.server.ExchangeLimitManager;
 import com.teamobi.mobiarmy2.server.HikariCPManager;
 import com.teamobi.mobiarmy2.server.RoomManager;
@@ -15,6 +16,7 @@ public class BeanRegistry {
         ApplicationContext context = ApplicationContext.getInstance();
 
         context.registerBean(ServerConfig.class, new ServerConfig());
+        DailyMissionManager.DAILY_MISSION_COUNT = context.getBean(ServerConfig.class).getDailyMissionCount();
         context.registerBean(HikariCPConfig.class, new HikariCPConfig());
 
         context.registerBean(HikariCPManager.class, new HikariCPManager(context.getBean(HikariCPConfig.class)));
@@ -32,6 +34,7 @@ public class BeanRegistry {
         context.registerBean(GiftCodeDAO.class, new GiftCodeDAO(context.getBean(HikariCPManager.class)));
         context.registerBean(MapDAO.class, new MapDAO(context.getBean(HikariCPManager.class)));
         context.registerBean(MissionDAO.class, new MissionDAO(context.getBean(HikariCPManager.class)));
+        context.registerBean(DailyMissionDAO.class, new DailyMissionDAO(context.getBean(HikariCPManager.class)));
         context.registerBean(PaymentDAO.class, new PaymentDAO(context.getBean(HikariCPManager.class)));
         context.registerBean(RankingDAO.class, new RankingDAO(context.getBean(HikariCPManager.class)));
         context.registerBean(SpecialItemDAO.class, new SpecialItemDAO(context.getBean(HikariCPManager.class)));
@@ -50,6 +53,7 @@ public class BeanRegistry {
                 context.getBean(FormulaDAO.class),
                 context.getBean(PaymentDAO.class),
                 context.getBean(MissionDAO.class),
+                context.getBean(DailyMissionDAO.class),
                 context.getBean(ExperienceLevelDAO.class),
                 context.getBean(FabricateItemDAO.class)
         ));

@@ -1,6 +1,7 @@
 package com.teamobi.mobiarmy2.fight;
 
 import com.teamobi.mobiarmy2.constant.Cmd;
+import com.teamobi.mobiarmy2.constant.DailyMissionType;
 import com.teamobi.mobiarmy2.constant.GameString;
 import com.teamobi.mobiarmy2.constant.MatchResult;
 import com.teamobi.mobiarmy2.constant.UserState;
@@ -465,6 +466,7 @@ public class FightManager implements IFightManager {
 
                 player.usedItem(slot);
                 player.getUser().updateFightItems(itemIndex, (byte) -1);
+                player.getUser().updateDailyMission(DailyMissionType.USE_FIGHT_ITEM, 1);
             }
 
             sendUseItemMessage(itemIndex, player.getIndex());
@@ -2066,6 +2068,7 @@ public class FightManager implements IFightManager {
 
                 // Cộng thêm quà nếu trận đấu là hợp lệ
                 if (!fightInValid) {
+                    user.updateDailyMission(DailyMissionType.PLAY_MATCH, 1);
                     if (winStatus == 1) {
                         updateWinMissions(player, matchPlayerCount);
                     }
@@ -2207,13 +2210,16 @@ public class FightManager implements IFightManager {
         if (user == null || player.isBot()) {
             return;
         }
+        user.updateDailyMission(DailyMissionType.WIN_MATCH, 1);
         if (isBossRoom()) {
+            user.updateDailyMission(DailyMissionType.WIN_BOSS, 1);
             switch (getMatchMapId()) {
                 case 35 -> user.updateMission(2, 1);     // Thắng ván đấu UFO
                 case 36 -> user.updateMission(3, 1);     // Thắng ván đấu Khí Cầu
                 case 38, 39 -> user.updateMission(4, 1); // Thắng ván đấu Ma
             }
         } else {
+            user.updateDailyMission(DailyMissionType.WIN_PVP, 1);
             if (matchPlayerCount == 2) {
                 user.updateMission(0, 1);  // Thắng ván solo
             } else if (matchPlayerCount >= 5) {
@@ -2322,6 +2328,7 @@ public class FightManager implements IFightManager {
         if (bulletManager.getSuperType() > 0 && bulletManager.isSuperHitEnemy()
                 && !(player instanceof Boss) && player.getUser() != null) {
             player.getUser().updateMission(12, 1);
+            player.getUser().updateDailyMission(DailyMissionType.SUPER_SHOT, 1);
         }
 
         // Gửi ms những người chơi may mắn

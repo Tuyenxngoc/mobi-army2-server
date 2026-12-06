@@ -1,5 +1,6 @@
 package com.teamobi.mobiarmy2.dto;
 
+import com.teamobi.mobiarmy2.entity.DailyMissionState;
 import com.teamobi.mobiarmy2.entity.EquipmentChest;
 import com.teamobi.mobiarmy2.entity.SpecialItemChest;
 import lombok.Getter;
@@ -30,6 +31,7 @@ public class UserDTO {
     private byte[] items;
     private int[] mission;
     private byte[] missionLevel;
+    private DailyMissionState dailyMissionState;
     private Set<Integer> friends;
     private Map<Byte, SpecialItemChest> specialItemChest = new HashMap<>();
     private Map<Integer, EquipmentChest> equipmentChest = new HashMap<>();

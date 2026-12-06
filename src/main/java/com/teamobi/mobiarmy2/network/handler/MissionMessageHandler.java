@@ -2,15 +2,19 @@ package com.teamobi.mobiarmy2.network.handler;
 
 import com.teamobi.mobiarmy2.constant.Cmd;
 import com.teamobi.mobiarmy2.constant.GameString;
+import com.teamobi.mobiarmy2.entity.DailyMission;
+import com.teamobi.mobiarmy2.entity.DailyMissionState;
 import com.teamobi.mobiarmy2.entity.Mission;
 import com.teamobi.mobiarmy2.entity.User;
 import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.MessageSender;
 import com.teamobi.mobiarmy2.network.Session;
+import com.teamobi.mobiarmy2.server.DailyMissionManager;
 import com.teamobi.mobiarmy2.server.MissionManager;
 
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -21,6 +25,10 @@ public class MissionMessageHandler extends BaseMessageHandler {
 
     MissionMessageHandler(Session session, MessageSender messageSender) {
         super(session, messageSender);
+    }
+
+    protected LocalDate today() {
+        return LocalDate.now();
     }
 
     public void handleGetMissions(Message ms) throws IOException {
@@ -38,26 +46,66 @@ public class MissionMessageHandler extends BaseMessageHandler {
 
     private void missionComplete(byte missionId) throws IOException {
         String message;
-        Mission mission = MissionManager.getMissionById(missionId);
-        User.MissionClaimResult claimResult = us().claimMission(mission);
-        switch (claimResult) {
-            case NOT_FOUND -> message = GameString.MISSION_NOT_FOUND;
-            case NOT_COMPLETED -> message = GameString.MISSION_NOT_COMPLETED;
-            case ALREADY_COMPLETED -> message = GameString.MISSION_COMPLETED;
-            case SUCCESS -> {
-                sendMissionInfo();
-                message = GameString.createMissionCompleteMessage(mission.getReward());
+        if (missionId < 0) {
+            DailyMission dailyMission = DailyMissionManager.getMissionByProtocolId(missionId);
+            User.MissionClaimResult claimResult = us().claimDailyMission(missionId, today());
+            switch (claimResult) {
+                case NOT_FOUND -> message = GameString.MISSION_NOT_FOUND;
+                case NOT_COMPLETED -> message = GameString.MISSION_NOT_COMPLETED;
+                case ALREADY_COMPLETED -> message = GameString.MISSION_COMPLETED;
+                case SUCCESS -> {
+                    sendMissionInfo();
+                    message = GameString.createMissionCompleteMessage(
+                            dailyMission != null ? dailyMission.getReward() : "");
+                }
+                default -> message = GameString.MISSION_NOT_FOUND;
             }
-            default -> message = GameString.MISSION_NOT_FOUND;
+        } else {
+            Mission mission = MissionManager.getMissionById(missionId);
+            User.MissionClaimResult claimResult = us().claimMission(mission);
+            switch (claimResult) {
+                case NOT_FOUND -> message = GameString.MISSION_NOT_FOUND;
+                case NOT_COMPLETED -> message = GameString.MISSION_NOT_COMPLETED;
+                case ALREADY_COMPLETED -> message = GameString.MISSION_COMPLETED;
+                case SUCCESS -> {
+                    sendMissionInfo();
+                    message = GameString.createMissionCompleteMessage(mission.getReward());
+                }
+                default -> message = GameString.MISSION_NOT_FOUND;
+            }
         }
         messageSender.sendMoneyErrorMessage(us(), message);
     }
 
     private void sendMissionInfo() throws IOException {
         User user = us();
+        LocalDate currentDate = today();
         Message ms = new Message(Cmd.MISSISON);
         DataOutputStream ds = ms.writer();
         synchronized (user) {
+            // 1. Nhiệm vụ hằng ngày hiển thị trên đầu danh sách (ID âm -1..-127, ẩn sau khi nhận)
+            DailyMissionState dailyState = user.ensureDailyMissionsCurrent(currentDate);
+            if (dailyState != null && dailyState.getEntries() != null) {
+                for (DailyMissionState.Entry entry : dailyState.getEntries()) {
+                    if (entry.isClaimed()) {
+                        continue;
+                    }
+                    DailyMission dailyMission = DailyMissionManager.getMissionById(entry.getMissionId());
+                    if (dailyMission == null || dailyMission.getRequirement() <= 0) {
+                        continue;
+                    }
+                    int progress = Math.max(0, entry.getProgress());
+                    ds.writeByte(dailyMission.getProtocolId());
+                    ds.writeByte(1);
+                    ds.writeUTF(dailyMission.getName());
+                    ds.writeUTF(dailyMission.getReward());
+                    ds.writeInt(dailyMission.getRequirement());
+                    ds.writeInt(Math.min(progress, dailyMission.getRequirement()));
+                    ds.writeBoolean(progress >= dailyMission.getRequirement());
+                }
+            }
+
+            // 2. Nhiệm vụ thành tựu dài hạn (ID dương 1..127)
             int[] progressArr = user.getMission();
             byte[] levelArr = user.getMissionLevel();
             if (progressArr != null && levelArr != null) {
