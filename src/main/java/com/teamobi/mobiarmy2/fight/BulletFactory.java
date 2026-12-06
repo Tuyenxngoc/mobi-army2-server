@@ -1,6 +1,7 @@
 package com.teamobi.mobiarmy2.fight;
 
 import com.teamobi.mobiarmy2.fight.aim.BulletProfile;
+import com.teamobi.mobiarmy2.fight.boss.UFOPet;
 import com.teamobi.mobiarmy2.fight.bullet.*;
 import com.teamobi.mobiarmy2.util.RandomUtil;
 import com.teamobi.mobiarmy2.util.Utils;
@@ -383,7 +384,8 @@ public class BulletFactory {
                     if (characterId != 16) {
                         return bullets;
                     }
-                    Bullet bullet = new Bullet(bulletManager, (byte) 42, 1000, pl, pl.getX(), pl.getY(), vx, vy,
+                    int damage = (pl instanceof UFOPet ufoPet) ? ufoPet.getLaserDamage() : 1000;
+                    Bullet bullet = new Bullet(bulletManager, (byte) 42, damage, pl, pl.getX(), pl.getY(), vx, vy,
                             profile.windPercent(), profile.gravity());
                     bullet.setCanSuperType(false);
                     bullets.add(bullet);

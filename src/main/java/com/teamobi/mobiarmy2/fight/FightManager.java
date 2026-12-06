@@ -58,7 +58,7 @@ public class FightManager implements IFightManager {
     // Danh sách id boss không có lượt chơi
     private static final Set<Byte> INVALID_CHARACTER_IDS = new HashSet<>(
             Set.of((byte) 18, (byte) 19, (byte) 20, (byte) 21, (byte) 23, (byte) 24));
-    private static final Set<Byte> UNAUTHORIZED_ITEMS = Set.of((byte) 9, (byte) 28, (byte) 30, (byte) 31);
+    private static final Set<Byte> UNAUTHORIZED_ITEMS = Set.of((byte) 9, (byte) 27, (byte) 28, (byte) 30, (byte) 31);
     public static final int MAX_SKIP_TURNS = 2;
     public static final int MAX_INACTIVE_TURNS = 2;
     public static final int MAX_NO_DAMAGE_TURNS = 10;
@@ -463,9 +463,9 @@ public class FightManager implements IFightManager {
             sendUseItemMessage(itemIndex, player.getIndex());
 
             // Xử lý khi dùng item (không đặt hasActionInTurn để tránh dùng item/Pow rồi ngồi chờ hết giờ câu giờ;
-            // riêng item Tự sát tự gọi createShoot() nên vẫn được tính là đã bắn)
-            handleItem(player, itemIndex);
+            // riêng item Tự sát gọi createShoot() và item UFO gọi doNextTurn() nên tự đặt hasActionInTurn = true)
             player.setActedInMatch(true);
+            handleItem(player, itemIndex);
         }));
     }
 
@@ -609,6 +609,12 @@ public class FightManager implements IFightManager {
         return false;
     }
 
+    void broadcastToTeam(Message ms) {
+        if (fightWait != null) {
+            fightWait.sendToTeam(ms);
+        }
+    }
+
     private void sendChatToBoard(int userId, String message) {
         try {
             Message ms = new Message(Cmd.CHAT_TO_BOARD);
@@ -623,6 +629,9 @@ public class FightManager implements IFightManager {
     }
 
     private void sendLuckyUpdate(byte index) {
+        if (fightWait == null) {
+            return;
+        }
         try {
             Message ms = new Message(Cmd.LUCKY);
             DataOutputStream ds = ms.writer();
@@ -694,16 +703,16 @@ public class FightManager implements IFightManager {
     }
 
     private void sendHpUpdate(byte index) {
+        Player player = players[index];
+        player.setUpdateHP(false);
         try {
-            Player player = players[index];
             Message ms = new Message(Cmd.UPDATE_HP);
             DataOutputStream ds = ms.writer();
             ds.writeByte(index);
             ds.writeShort(player.getHp());
             ds.writeByte(player.getPixel());
             ds.flush();
-            fightWait.sendToTeam(ms);
-            player.setUpdateHP(false);
+            broadcastToTeam(ms);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -743,15 +752,18 @@ public class FightManager implements IFightManager {
     }
 
     private void sendAngryUpdate(byte index) {
+        Player player = players[index];
+        player.setUpdateAngry(false);
+        if (fightWait == null) {
+            return;
+        }
         try {
-            Player player = players[index];
             Message ms = new Message(Cmd.ANGRY);
             DataOutputStream ds = ms.writer();
             ds.writeByte(index);
             ds.writeByte(player.getAngry());
             ds.flush();
             fightWait.sendToTeam(ms);
-            player.setUpdateAngry(false);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -786,7 +798,7 @@ public class FightManager implements IFightManager {
                 ds.writeShort(boss.getY());
             }
             ds.flush();
-            fightWait.sendToTeam(ms);
+            broadcastToTeam(ms);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -798,7 +810,7 @@ public class FightManager implements IFightManager {
             DataOutputStream ds = ms.writer();
             ds.writeByte(turn);
             ds.flush();
-            fightWait.sendToTeam(ms);
+            broadcastToTeam(ms);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -881,7 +893,7 @@ public class FightManager implements IFightManager {
             ds.writeShort(player.getX());
             ds.writeShort(player.getY());
             ds.flush();
-            fightWait.sendToTeam(ms);
+            broadcastToTeam(ms);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -925,7 +937,7 @@ public class FightManager implements IFightManager {
             ds.writeByte(windX);
             ds.writeByte(windY);
             ds.flush();
-            fightWait.sendToTeam(ms);
+            broadcastToTeam(ms);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -938,7 +950,7 @@ public class FightManager implements IFightManager {
             ds.writeByte(index);
             ds.writeByte(itemIndex);
             ds.flush();
-            fightWait.sendToTeam(ms);
+            broadcastToTeam(ms);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -1522,7 +1534,14 @@ public class FightManager implements IFightManager {
             }
             isBossTurn = !isBossTurn;
         } else {
-            playerTurn = getNextValidTurn(playerTurn, 0, MAX_USER_FIGHT);
+            int nextTurn = getNextValidTurn(getCurrentTurn(), 0, totalPlayers);
+            if (nextTurn >= MAX_USER_FIGHT) {
+                bossTurn = nextTurn;
+                isBossTurn = true;
+            } else {
+                playerTurn = nextTurn;
+                isBossTurn = false;
+            }
         }
     }
 
@@ -1600,7 +1619,7 @@ public class FightManager implements IFightManager {
             }
             while (i < totalPlayers) {
                 Boss boss = (Boss) players[i];
-                if (boss != null && !boss.isDead() && !INVALID_CHARACTER_IDS.contains(boss.getCharacterId())) {
+                if (boss != null && !boss.isDead() && !(boss instanceof UFOPet) && !INVALID_CHARACTER_IDS.contains(boss.getCharacterId())) {
                     bossAliveCount++;
                 }
                 i++;
@@ -1996,7 +2015,7 @@ public class FightManager implements IFightManager {
                 ds.writeShort(bulletManager.getSuperY());
             }
             ds.flush();
-            fightWait.sendToTeam(ms);
+            broadcastToTeam(ms);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -2043,8 +2062,13 @@ public class FightManager implements IFightManager {
             // Tự sát
             case 24 -> createShoot(player, (byte) 50, (short) 0, (byte) 0, (byte) 0, (byte) 1);
 
-            // Ufo
-            case 27 -> addPendingBoss(new UFOPet(this, (short) 140, (short) 0, (short) 550));
+            // Ufo (chỉ dùng trong PvP, đã chặn ở phòng Boss qua UNAUTHORIZED_ITEMS)
+            case 27 -> {
+                UFOPet ufoPet = new UFOPet(this, player, (short) 140, (short) 0);
+                spawnBosses(List.of(ufoPet));
+                hasActionInTurn = true;
+                doNextTurn();
+            }
 
             // Hồi máu 50%
             case 32 -> {

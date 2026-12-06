@@ -3,6 +3,7 @@ package com.teamobi.mobiarmy2.fight;
 import com.teamobi.mobiarmy2.entity.User;
 import com.teamobi.mobiarmy2.fight.boss.GiftBox;
 import com.teamobi.mobiarmy2.fight.boss.GiftBoxFalling;
+import com.teamobi.mobiarmy2.fight.boss.UFOPet;
 import com.teamobi.mobiarmy2.server.ClanItemManager;
 import com.teamobi.mobiarmy2.util.RandomUtil;
 import com.teamobi.mobiarmy2.util.Utils;
@@ -190,6 +191,7 @@ public class Player {
 
     public synchronized void die() {
         hp = 0;
+        pixel = 0;
         isUpdateHP = true;
         isDead = true;
         isLucky = false;
@@ -467,22 +469,35 @@ public class Player {
 
         updateHP(-damage);
 
-        if (shooter instanceof Boss || shooter == this) {
+        Player killer = (shooter instanceof UFOPet ufoPet) ? ufoPet.getOwner() : shooter;
+        if (killer == null || killer instanceof Boss || killer == this) {
             return;
         }
 
         if (isDead) {
             switch (characterId) {
-                case 6 -> shooter.getUser().updateMission(6, 1);
-                case 7 -> shooter.getUser().updateMission(7, 1);
-                case 9 -> shooter.getUser().updateMission(8, 1);
+                case 6 -> {
+                    if (killer.getUser() != null) {
+                        killer.getUser().updateMission(6, 1);
+                    }
+                }
+                case 7 -> {
+                    if (killer.getUser() != null) {
+                        killer.getUser().updateMission(7, 1);
+                    }
+                }
+                case 9 -> {
+                    if (killer.getUser() != null) {
+                        killer.getUser().updateMission(8, 1);
+                    }
+                }
                 case 23 -> {
                     GiftBoxFalling giftBoxFalling = (GiftBoxFalling) this;
-                    shooter.addReward(giftBoxFalling.getRandomReward());
+                    killer.addReward(giftBoxFalling.getRandomReward());
                 }
                 case 24 -> {
                     GiftBox giftBox = (GiftBox) this;
-                    shooter.addReward(giftBox.getRandomReward());
+                    killer.addReward(giftBox.getRandomReward());
                 }
                 case 26 -> {
                     // Player players = new Ghost2(fightManager, (byte) (fightMNG.allCount +
@@ -493,20 +508,20 @@ public class Player {
             }
 
             // Chỉ cộng XP và Cup nếu hạ gục kẻ địch
-            if (shooter.isTeamBlue() != this.isTeamBlue()) {
+            if (killer.isTeamBlue() != this.isTeamBlue()) {
                 // Cộng xp
-                shooter.updateXp(xpExist, true);
+                killer.updateXp(xpExist, true);
 
                 // Logic cộng cup
-                if (shooter.getUser() != null && user != null) {
-                    int cupDifference = shooter.getUser().getCup() - user.getCup();
+                if (killer.getUser() != null && user != null) {
+                    int cupDifference = killer.getUser().getCup() - user.getCup();
                     int cupUp = (3000 - cupDifference) / 100;
                     if (cupUp > 0) {
                         if (cupUp > 60) {
                             cupUp = 60;
                         }
                         updateCup(-cupUp);
-                        shooter.updateCup(cupUp);
+                        killer.updateCup(cupUp);
                     }
                 }
             }
@@ -540,8 +555,8 @@ public class Player {
     public synchronized void usedItem(int slot) {
         usedItemId = items[slot];
         if (usedItemId == 0 || usedItemId == 2 || usedItemId == 3 || usedItemId == 4 || usedItemId == 5
-                || usedItemId == 10 || usedItemId == 32 || usedItemId == 33 || usedItemId == 34 || usedItemId == 35
-                || usedItemId == 100) {
+                || usedItemId == 10 || usedItemId == 27 || usedItemId == 32 || usedItemId == 33 || usedItemId == 34
+                || usedItemId == 35 || usedItemId == 100) {
             usedItemId = -1;
         }
         itemUsed = true;
