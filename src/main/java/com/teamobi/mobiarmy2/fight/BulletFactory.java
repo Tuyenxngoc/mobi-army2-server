@@ -117,14 +117,14 @@ public class BulletFactory {
                     if (isUsingItem || (characterId != 0 && characterId != 14)) {
                         return bullets;
                     }
-                    bullets.add(new Bullet(bulletManager, (byte) 0, (pl.isUsePow() ? 630 : (numShoot == 2 ? 210 : 280)),
+                    bullets.add(new Bullet(bulletManager, (byte) 0, (pl.isUsePow() ? 800 : (numShoot == 2 ? 210 : 280)),
                             pl, x, y, vx, vy, profile.windPercent(), profile.gravity()));
                 }
                 case 1 -> { // Aka
                     if (isUsingItem || characterId != 1) {
                         return bullets;
                     }
-                    int damage = (numShoot == 2 ? 109 : 145);
+                    int damage = pl.isUsePow() ? 135 : (numShoot == 2 ? 109 : 145);
                     int n = pl.isUsePow() ? 6 : 2;
                     for (int i = 0; i < n; i++) {
                         bullets.add(new Bullet(bulletManager, (byte) 1, damage, pl, x, y, vx, vy,
@@ -136,7 +136,7 @@ public class BulletFactory {
                         return bullets;
                     }
                     int n = pl.isUsePow() ? 4 : 2;
-                    int damage = numShoot == 2 ? 75 : 100;
+                    int damage = pl.isUsePow() ? 120 : (numShoot == 2 ? 75 : 100);
                     for (int i = 0; i < n; i++) {
                         int arg = angle + i * 5;
                         int[] traj1 = getInitTrajectory(pl, arg, force, 20);
@@ -230,7 +230,7 @@ public class BulletFactory {
                     }
                     for (int i = 0; i < 3; i++) {
                         bullets.add(new Bullet(bulletManager, (byte) 10,
-                                pl.isUsePow() ? 240 : (numShoot == 2 ? 80 : 107), pl, x, y, vx, vy,
+                                pl.isUsePow() ? 270 : (numShoot == 2 ? 80 : 107), pl, x, y, vx, vy,
                                 profile.windPercent(), profile.gravity()));
                     }
                 }
@@ -241,7 +241,7 @@ public class BulletFactory {
                     }
                     for (int i = 0; i < 5; i++) {
                         bullets.add(new Bullet(bulletManager, (byte) 11,
-                                pl.isUsePow() ? 140 : (numShoot == 2 ? 47 : 62), pl, x, y, vx, vy,
+                                pl.isUsePow() ? 170 : (numShoot == 2 ? 47 : 62), pl, x, y, vx, vy,
                                 profile.windPercent(), profile.gravity()));
                     }
                 }
@@ -276,17 +276,18 @@ public class BulletFactory {
                     if (isUsingItem || characterId != 8) {
                         return bullets;
                     }
-                    bullets.add(new ApaBullet(bulletManager, pl.isUsePow() ? 216 : (numShoot == 2 ? 81 : 108), pl, x, y,
+                    bullets.add(new ApaBullet(bulletManager, pl.isUsePow() ? 230 : (numShoot == 2 ? 81 : 108), pl, x, y,
                             vx, vy, angle, force, force2));
                 }
 
-                // Chicky
+                // Chicky (tách sát thương đạn mẹ / trứng: thường 150+240=390, x2 113+180=586/2 lượt, Pow 300+480=780)
                 case 19 -> {
                     if (isUsingItem || characterId != 6) {
                         return bullets;
                     }
-                    bullets.add(new ChickyBullet(bulletManager, pl.isUsePow() ? 500 : (numShoot == 2 ? 169 : 225), pl,
-                            x, y, vx, vy, force2));
+                    int motherDamage = pl.isUsePow() ? 300 : (numShoot == 2 ? 113 : 150);
+                    int eggDamage = pl.isUsePow() ? 480 : (numShoot == 2 ? 180 : 240);
+                    bullets.add(new ChickyBullet(bulletManager, motherDamage, eggDamage, pl, x, y, vx, vy, force2));
                 }
 
                 // Tazan
@@ -294,7 +295,7 @@ public class BulletFactory {
                     if (isUsingItem || characterId != 7) {
                         return bullets;
                     }
-                    bullets.add(new TazranBullet(bulletManager, pl.isUsePow() ? 800 : (numShoot == 2 ? 225 : 340), pl,
+                    bullets.add(new TazranBullet(bulletManager, pl.isUsePow() ? 800 : (numShoot == 2 ? 255 : 340), pl,
                             x, y, vx, vy));
                 }
 
@@ -500,7 +501,7 @@ public class BulletFactory {
                         return bullets;
                     }
                     bullets.add(new MagentaBulletNew(bulletManager, (byte) 49,
-                            pl.isUsePow() ? 1000 : (numShoot == 2 ? 308 : 400), pl, x, y, vx, vy, force));
+                            pl.isUsePow() ? 860 : (numShoot == 2 ? 308 : 410), pl, x, y, vx, vy, force));
                 }
 
                 // Item tu sat

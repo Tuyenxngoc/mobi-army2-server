@@ -445,7 +445,9 @@ public class Player {
         }
 
         // Nhân đôi tầm ảnh hưởng nếu sử dụng kỹ năng pow với các nhân vật cụ thể
-        if (shooter.isUsePow() && (shooterCharacterId == 3 || shooterCharacterId == 4 || shooterCharacterId == 6
+        // Riêng Chicky (6) chỉ nhân đôi tầm ảnh hưởng cho quả trứng (bullId == 20), không nhân đôi đạn mẹ (bullId == 19)
+        if (shooter.isUsePow() && (shooterCharacterId == 3 || shooterCharacterId == 4
+                || (shooterCharacterId == 6 && bullId == 20)
                 || shooterCharacterId == 7 || shooterCharacterId == 8)) {
             impactRadius *= 2;
         }

@@ -176,6 +176,100 @@ class MissingBulletsTest {
     }
 
     @Test
+    void chickyBalanceSplitDamageNoSuperTypeAndPowRadiusOnlyForEgg() throws Exception {
+        FightManager fm = new FightManager(null, null, null);
+        FightMapManager map = setupMap(fm, 600, 400, 0, 350, 600, 50);
+        Player chicky = new Player(fm, 0, 100, 350, 1000, 1000, (short) 2, (byte) 6, true);
+        BulletManager bm = new BulletManager(fm, map);
+
+        // 1. Bắn thường: đạn mẹ = 150, trứng = 240, cả hai đều tắt superType
+        bm.addShoot(chicky, (byte) 19, (short) 45, (byte) 20, (byte) 3, (byte) 1);
+        bm.updateBullets();
+        assertEquals(2, bm.getBullets().size());
+        Bullet normalMother = bm.getBullets().get(0);
+        Bullet normalEgg = bm.getBullets().get(1);
+        assertEquals(150, normalMother.getDamage());
+        assertEquals(240, normalEgg.getDamage());
+        assertFalse(normalMother.isCanSuperType(), "Chicky mother bullet must disable superType");
+        assertFalse(normalEgg.isCanSuperType(), "Chicky egg must disable superType");
+
+        // 2. Item x2: đạn mẹ = 113, trứng = 180 (2 lượt = 586 tối đa)
+        bm.resetBullets();
+        bm.addShoot(chicky, (byte) 19, (short) 45, (byte) 20, (byte) 3, (byte) 2);
+        bm.updateBullets();
+        assertEquals(4, bm.getBullets().size());
+        assertEquals(113, bm.getBullets().get(0).getDamage());
+        assertEquals(180, bm.getBullets().get(2).getDamage());
+
+        // 3. Pow + 200% damagePercent: đạn mẹ = 300*2 = 600, trứng = 480*2 = 960 (chỉ nhân 1 lần)
+        chicky.setUsePow(true);
+        chicky.setDamagePercent(200);
+        bm.resetBullets();
+        bm.addShoot(chicky, (byte) 19, (short) 45, (byte) 20, (byte) 3, (byte) 1);
+        bm.updateBullets();
+        assertEquals(2, bm.getBullets().size());
+        assertEquals(600, bm.getBullets().get(0).getDamage());
+        assertEquals(960, bm.getBullets().get(1).getDamage());
+
+        // 4. Pow x2 bán kính nổ chỉ áp dụng cho trứng (bullId=20), không áp dụng cho đạn mẹ (bullId=19)
+        chicky.setDamagePercent(100);
+        Player target = new Player(fm, 1, 200, 350, 1000, 1000, (short) 0, (byte) 0, false);
+
+        // Đạn mẹ (impactRadius=13, không x2 khi Pow): nổ cách tâm 25px -> distance - 12 = 13 -> 0 sát thương
+        Bullet powMother = new Bullet(bm, (byte) 19, 300, chicky, 225, 338, 0, 0, 20, 50);
+        target.collision((short) 225, (short) 338, powMother);
+        assertEquals(1000, target.getHp(), "Chicky Pow mother bullet must NOT double impactRadius");
+
+        // Trứng (impactRadius=18 -> 36 khi Pow): nổ cách tâm 30px -> giảm 18/36 = 50% -> gây 240 sát thương
+        ChickyTrung powEgg = new ChickyTrung(bm, (byte) 20, 480, chicky, 230, 338, 0, 0, 10, 30);
+        target.collision((short) 230, (short) 338, powEgg);
+        assertEquals(760, target.getHp(), "Chicky Pow egg must keep doubled impactRadius (36px)");
+    }
+
+    @Test
+    void allPlayableCharactersUseBalancedPowDamages() throws Exception {
+        FightManager fm = new FightManager(null, null, null);
+        FightMapManager map = setupMap(fm, 600, 400, 0, 350, 600, 50);
+        BulletManager bm = new BulletManager(fm, map);
+
+        // characterId -> {expectedCount, expectedDamagePerBullet} cho các nhân vật không tách đạn
+        int[][] simpleCases = {
+                {0, 1, 800}, // Gunner: 800
+                {1, 6, 135}, // Miss 6: 6 * 135 = 810
+                {2, 7, 120}, // Electician: 7 * 120 = 840
+                {3, 4, 210}, // King Kong: 4 * 210 = 840
+                {4, 3, 270}, // Rocketer: 3 * 270 = 810
+                {5, 5, 170}, // Granos: 5 * 170 = 850
+                {7, 1, 800}, // Tarzan: 800
+                {9, 1, 860}  // Magenta: 860
+        };
+
+        for (int[] c : simpleCases) {
+            byte chId = (byte) c[0];
+            byte bullId = (byte) BulletFactory.getDefaultBulletId(chId);
+            Player pl = new Player(fm, 0, 100, 350, 1000, 1000, (short) 0, chId, true);
+            pl.setUsePow(true);
+
+            List<Bullet> bullets = BulletFactory.createBullets(bm, pl, bullId, (short) 45, (byte) 20, (byte) 0, (byte) 1);
+            assertEquals(c[1], bullets.size(), "Pow bullet count mismatch for characterId=" + chId);
+            for (Bullet b : bullets) {
+                assertEquals(c[2], b.getDamage(), "Pow damage mismatch for characterId=" + chId);
+            }
+        }
+
+        // Apache (id=8): đạn mẹ + 3 đạn con đều 230 (3 con = 690, full 4 = 920)
+        Player apache = new Player(fm, 0, 100, 350, 1000, 1000, (short) 0, (byte) 8, true);
+        apache.setUsePow(true);
+        bm.resetBullets();
+        bm.addShoot(apache, (byte) 17, (short) 45, (byte) 20, (byte) 3, (byte) 1);
+        bm.updateBullets();
+        assertEquals(4, bm.getBullets().size(), "Apache Pow must produce 1 mother + 3 child bullets");
+        for (Bullet b : bm.getBullets()) {
+            assertEquals(230, b.getDamage(), "Each Apache Pow bullet must deal 230 damage");
+        }
+    }
+
+    @Test
     void itemTenLuaDisablesParentCollisionAndSplitsOnlyOnce() throws Exception {
         FightManager fm = new FightManager(null, null, null);
         FightMapManager map = setupMap(fm, 500, 300, 0, 200, 500, 50);

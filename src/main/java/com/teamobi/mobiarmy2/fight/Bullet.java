@@ -199,8 +199,8 @@ public class Bullet {
             }
         }
 
-        short gunId = player.getGunId();
-        if ((gunId == 2 || gunId == 3) && !trajectory.isEmpty()) { // Siêu xa
+        byte characterId = player.getCharacterId();
+        if ((characterId == 2 || characterId == 3) && !trajectory.isEmpty()) { // Siêu xa (Electician, King Kong)
             int distance = Math.abs(x - trajectory.getFirst().getX());
 
             if (distance > 375) {

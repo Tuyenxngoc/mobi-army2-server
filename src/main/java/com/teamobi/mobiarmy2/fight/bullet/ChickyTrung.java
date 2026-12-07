@@ -8,6 +8,7 @@ import com.teamobi.mobiarmy2.fight.Point;
 public class ChickyTrung extends Bullet {
     public ChickyTrung(BulletManager bulletManager, byte bullId, int damage, Player player, int x, int y, int vx, int vy, int msg, int g100) {
         super(bulletManager, bullId, damage, player, x, y, vx, vy, msg, g100);
+        this.canSuperType = false;
     }
 
     @Override

@@ -294,6 +294,73 @@ class CombatMissionTest {
         flushLoop(fm);
     }
 
+    @Test
+    void superFarChecksCharacterIdNotGunId() throws Exception {
+        FightManager fm = createFightWithMap(false, (byte) 1, 2, 10_000L, 1200, 800, 700);
+        Player redTarget = addPlayer(fm, 1, false, (byte) 0, false, 560, 700);
+        redTarget.setMaxHp(5000);
+        redTarget.setHp(5000);
+        BulletManager probeBm = new BulletManager(fm, fm.getFightMapManager());
+
+        // 1. King Kong (characterId = 3, bullId = 9) với gunId mặc định = 0 vẫn phải kích hoạt Siêu xa (superType == 4)
+        Player blueKong = addPlayer(fm, 0, true, (byte) 3, false, 100, 700);
+        blueKong.setGunId((short) 0);
+        boolean kongSuperFar = false;
+        for (short angle = 30; angle <= 65 && !kongSuperFar; angle++) {
+            for (byte force = 15; force <= 30; force++) {
+                redTarget.setHp(5000);
+                probeBm.resetBullets();
+                probeBm.addShoot(blueKong, (byte) 9, angle, force, (byte) 0, (byte) 1);
+                probeBm.updateBullets();
+                if (probeBm.getSuperType() == 4) {
+                    kongSuperFar = true;
+                    break;
+                }
+            }
+        }
+        assertTrue(kongSuperFar, "King Kong (characterId=3) must trigger super-far (superType == 4) regardless of gunId");
+
+        // 2. Electician (characterId = 2, bullId = 2) với gunId khác 2/3 vẫn phải kích hoạt Siêu xa (superType == 4)
+        Player blueElec = addPlayer(fm, 0, true, (byte) 2, false, 100, 700);
+        blueElec.setGunId((short) 10);
+        boolean elecSuperFar = false;
+        for (short angle = 25; angle <= 65 && !elecSuperFar; angle++) {
+            for (byte force = 15; force <= 30; force++) {
+                redTarget.setHp(5000);
+                probeBm.resetBullets();
+                probeBm.addShoot(blueElec, (byte) 2, angle, force, (byte) 0, (byte) 1);
+                probeBm.updateBullets();
+                if (probeBm.getSuperType() == 4) {
+                    elecSuperFar = true;
+                    break;
+                }
+            }
+        }
+        assertTrue(elecSuperFar, "Electician (characterId=2) must trigger super-far (superType == 4) regardless of gunId");
+
+        // 3. Chicky (characterId = 6, bullId = 19) dù mặc súng có gunId = 2 cũng KHÔNG được kích hoạt Siêu xa
+        Player blueChicky = addPlayer(fm, 0, true, (byte) 6, false, 100, 700);
+        blueChicky.setGunId((short) 2);
+        boolean chickyHit = false;
+        for (short angle = 10; angle <= 50; angle++) {
+            for (byte force = 15; force <= 30; force++) {
+                redTarget.setHp(5000);
+                probeBm.resetBullets();
+                probeBm.addShoot(blueChicky, (byte) 19, angle, force, (byte) 0, (byte) 1);
+                probeBm.updateBullets();
+                if (redTarget.getHp() < 5000) {
+                    chickyHit = true;
+                    assertNotEquals(4, probeBm.getSuperType(),
+                            "Chicky (characterId=6) with gunId=2 must NOT trigger super-far (superType == 4)");
+                }
+            }
+        }
+        assertTrue(chickyHit, "Expected at least one Chicky long-range hit to verify no super-far");
+
+        fm.abortGame();
+        flushLoop(fm);
+    }
+
     // ==================== Mission 0, 13, 14, 15, 17: PvP Win Missions ====================
 
     @Test
