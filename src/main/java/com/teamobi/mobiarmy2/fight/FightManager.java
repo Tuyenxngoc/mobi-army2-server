@@ -65,6 +65,7 @@ public class FightManager implements IFightManager {
     public static final int MAX_NO_DAMAGE_TURNS = 10;
     public static final int MAX_PVP_TURNS = 40;
     public static final int POISON_DAMAGE_PER_TURN = 150;
+    public static final long MIN_VALID_MATCH_DURATION_MS = 5_000L;
     public static final long MIN_GIFT_BOX_DURATION_MS = 60_000L;
     public static final int MIN_GIFT_BOX_SHOTS_PER_TEAM = 2;
     public static final int MAX_GIFT_BOXES_PER_MATCH = 2;
@@ -1076,6 +1077,25 @@ public class FightManager implements IFightManager {
         }
     }
 
+    private boolean isMatchDurationValid() {
+        return System.currentTimeMillis() - startTime >= MIN_VALID_MATCH_DURATION_MS;
+    }
+
+    private void clearPendingMatchXpAndCup() {
+        for (int i = 0; i < MAX_USER_FIGHT; i++) {
+            Player player = players[i];
+            if (player == null) {
+                continue;
+            }
+            player.setXpUp(0);
+            player.setAllXpUp(0);
+            player.setUpdateXP(false);
+            player.setCupUp(0);
+            player.setAllCupUp(0);
+            player.setUpdateCup(false);
+        }
+    }
+
     private void updateXpPlayers() {
         for (int i = 0; i < MAX_USER_FIGHT; i++) {
             Player player = players[i];
@@ -1416,11 +1436,11 @@ public class FightManager implements IFightManager {
         // Cập nhật trạng thái người chơi
         updatePlayerStatuses();
 
-        // Cập nhật số xp nhận được
-        updateXpPlayers();
-
-        // Cập nhật số cup nhận được
-        updateCupPlayers();
+        // Chỉ cộng XP & Cúp ngay trong trận khi trận đã vượt mốc thời gian hợp lệ (tránh cộng trước cho ván < 5s)
+        if (isMatchDurationValid()) {
+            updateXpPlayers();
+            updateCupPlayers();
+        }
 
         // Trao quà hộp quà trong trận (chạy sau hiệu ứng đạn và trước khi kiểm tra kết thúc trận)
         processPlayerRewards();
@@ -1572,8 +1592,10 @@ public class FightManager implements IFightManager {
                 current.onKilledBy(current.getPoisonSource());
             }
             updatePlayerStatuses();
-            updateXpPlayers();
-            updateCupPlayers();
+            if (isMatchDurationValid()) {
+                updateXpPlayers();
+                updateCupPlayers();
+            }
 
             if (!current.isDead()) {
                 return true;
@@ -2025,9 +2047,9 @@ public class FightManager implements IFightManager {
      */
     private void fightComplete(MatchResult result) {
         long duration = System.currentTimeMillis() - startTime;
-        boolean fightInValid = false;
-        if (duration < 5000) {
-            fightInValid = true;
+        boolean fightInValid = duration < MIN_VALID_MATCH_DURATION_MS;
+        if (fightInValid) {
+            clearPendingMatchXpAndCup();
             for (byte i = 0; i < MAX_USER_FIGHT; i++) {
                 Player player = players[i];
                 if (player == null || player.getUser() == null) {
@@ -2035,6 +2057,10 @@ public class FightManager implements IFightManager {
                 }
                 messageSender.sendMoneyErrorMessage(player.getUser(), GameString.MATCH_NOT_COUNTED);
             }
+        } else {
+            // Đảm bảo các điểm XP/Cúp tạm hoãn trong 5 giây đầu đều được cộng trước khi tổng kết Clan
+            updateXpPlayers();
+            updateCupPlayers();
         }
 
         int matchPlayerCount = getMatchPlayerCount();
@@ -2070,11 +2096,7 @@ public class FightManager implements IFightManager {
                 ds.flush();
                 messageSender.sendTo(user, ms);
 
-                // Gửi thông báo số xp và cup nhận được
-                user.sendUpdateXp(player.getAllXpUp(), false);
-                user.sendUpdateCup(Math.min(player.getAllCupUp(), Byte.MAX_VALUE));
-
-                // Cộng thêm quà nếu trận đấu là hợp lệ
+                // Cộng thêm quà nếu trận đấu là hợp lệ (XP và Cúp đã được gửi đúng 1 lần qua user.updateXp / user.updateCup)
                 if (!fightInValid) {
                     user.updateDailyMission(DailyMissionType.PLAY_MATCH, 1);
                     if (winStatus == 1) {

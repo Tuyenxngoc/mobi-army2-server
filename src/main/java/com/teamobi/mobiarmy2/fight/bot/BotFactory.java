@@ -54,6 +54,8 @@ public final class BotFactory {
         bot.setClanId((short) 0);
         bot.setXu(BOT_VIRTUAL_XU);
         bot.setLuong(0);
+        // TODO(MVP): Hiện tại Bot được gán sẵn 1000 cup nên người chơi hạ Bot vẫn ăn/mất Cup PvP.
+        // Đây chỉ là phiên bản MVP, sẽ điều chỉnh tách riêng logic Cup cho Bot sau.
         bot.setCup(1000);
         bot.setActiveCharacterId((byte) clampedChar);
 

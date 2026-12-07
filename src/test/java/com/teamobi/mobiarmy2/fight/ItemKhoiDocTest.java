@@ -1,12 +1,18 @@
 package com.teamobi.mobiarmy2.fight;
 
 import com.teamobi.mobiarmy2.constant.Cmd;
+import com.teamobi.mobiarmy2.entity.FightItem;
+import com.teamobi.mobiarmy2.entity.SpecialItem;
 import com.teamobi.mobiarmy2.entity.User;
 import com.teamobi.mobiarmy2.fight.boss.Balloon;
 import com.teamobi.mobiarmy2.fight.boss.BigBoom;
 import com.teamobi.mobiarmy2.fight.bullet.ItemKhoiDoc;
 import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.MessageSender;
+import com.teamobi.mobiarmy2.server.FightItemManager;
+import com.teamobi.mobiarmy2.server.SpecialItemManager;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -14,6 +20,7 @@ import java.io.DataInputStream;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
@@ -25,6 +32,40 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ItemKhoiDocTest {
+
+    private List<FightItem> originalFightItems;
+    private HashMap<Byte, SpecialItem> originalSpecialItems;
+
+    @BeforeEach
+    void setUp() {
+        originalFightItems = new ArrayList<>(FightItemManager.FIGHT_ITEMS);
+        originalSpecialItems = new HashMap<>(SpecialItemManager.SPECIAL_ITEMS);
+        if (FightItemManager.FIGHT_ITEMS.size() < 5) {
+            FightItemManager.FIGHT_ITEMS.clear();
+            for (byte i = 0; i < 10; i++) {
+                FightItem item = new FightItem();
+                item.setName("Item" + i);
+                FightItemManager.FIGHT_ITEMS.add(item);
+            }
+        }
+        for (byte id = 62; id <= 68; id++) {
+            SpecialItemManager.SPECIAL_ITEMS.computeIfAbsent(id, k -> {
+                SpecialItem item = new SpecialItem();
+                item.setId(k);
+                item.setName("Mat" + k);
+                item.setDetail("Material");
+                return item;
+            });
+        }
+    }
+
+    @AfterEach
+    void tearDown() {
+        FightItemManager.FIGHT_ITEMS.clear();
+        FightItemManager.FIGHT_ITEMS.addAll(originalFightItems);
+        SpecialItemManager.SPECIAL_ITEMS.clear();
+        SpecialItemManager.SPECIAL_ITEMS.putAll(originalSpecialItems);
+    }
 
     @Test
     void poisonBombInflictsPoisonSendsCmd108AndTicksDamageEveryTurn() throws Exception {
@@ -313,7 +354,7 @@ class ItemKhoiDocTest {
         setField(fm, "bossTurn", 7);
         setField(fm, "isBossTurn", false);
         setField(fm, "turnCount", 2);
-        setField(fm, "startTime", System.currentTimeMillis());
+        setField(fm, "startTime", System.currentTimeMillis() - 10_000L);
         setField(fm, "phase", FightPhase.PLAYER_ACTION);
         MatchStartSnapshot snapshot = new MatchStartSnapshot(
                 1L, (byte) (bossRoom ? 5 : 0), (byte) (bossRoom ? 30 : 1), 0, (byte) 2, false,
@@ -337,6 +378,7 @@ class ItemKhoiDocTest {
         u.setPoints(new int[10]);
         u.setAddedPoints(new short[10][5]);
         u.setFightItems(new byte[36]);
+        u.setSpecialItemChest(new HashMap<>());
         return u;
     }
 

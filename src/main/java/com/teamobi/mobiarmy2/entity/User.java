@@ -812,7 +812,7 @@ public class User {
         try {
             Message ms = new Message(Cmd.CUP);
             DataOutputStream ds = ms.writer();
-            ds.writeByte(cupUp);
+            ds.writeByte(Utils.clamp(cupUp, Byte.MIN_VALUE, Byte.MAX_VALUE));
             ds.writeInt(cup);
             ds.flush();
             messageSender.sendTo(this, ms);
