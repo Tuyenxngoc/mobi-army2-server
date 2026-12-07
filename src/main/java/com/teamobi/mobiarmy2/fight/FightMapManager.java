@@ -1,5 +1,8 @@
 package com.teamobi.mobiarmy2.fight;
 
+import com.teamobi.mobiarmy2.fight.boss.GiftBox;
+import com.teamobi.mobiarmy2.fight.boss.GiftBoxFalling;
+import com.teamobi.mobiarmy2.server.EffectManager;
 import com.teamobi.mobiarmy2.server.MapManager;
 import com.teamobi.mobiarmy2.util.RandomUtil;
 import com.teamobi.mobiarmy2.util.Utils;
@@ -107,10 +110,55 @@ public class FightMapManager {
         return false;
     }
 
+    public boolean hasGroundBelow(short x, short startY) {
+        int limitY = height + 200;
+        for (int py = startY; py < limitY; py++) {
+            if (isCollision(x, (short) py)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void collision(short X, short Y, Bullet bull) {
+        Player attacker = (bull != null) ? bull.getPlayer() : null;
+        IFightBase fightManager = (bull != null && bull.getBulletManager() != null)
+                ? bull.getBulletManager().getFightManager()
+                : null;
+        List<Player> supportedBefore = null;
+        if (attacker != null && fightManager != null) {
+            ImageData holeImage = EffectManager.getHoleImageByBulletId(bull.getBullId());
+            int halfW = (holeImage != null) ? holeImage.getWidth() / 2 + 1 : Integer.MAX_VALUE / 2;
+            Player[] players = fightManager.getPlayers();
+            int limit = Math.min(fightManager.getTotalPlayers(), players != null ? players.length : 0);
+            for (int i = 0; i < limit; i++) {
+                Player p = players[i];
+                if (p == null || p.isDead() || p.isFlying()
+                        || p instanceof GiftBox || p instanceof GiftBoxFalling) {
+                    continue;
+                }
+                if (Math.abs(p.getX() - X) <= halfW && hasGroundBelow(p.getX(), p.getY())) {
+                    if (supportedBefore == null) {
+                        supportedBefore = new ArrayList<>();
+                    }
+                    supportedBefore.add(p);
+                }
+            }
+        }
+
+        boolean anyChanged = false;
         for (int i = 0; i < mapTiles.size(); i++) {
             if (mapTiles.get(i).collision(X, Y, bull)) {
                 holes.add(new MapHole((short) i, X, Y, bull.getBullId()));
+                anyChanged = true;
+            }
+        }
+
+        if (anyChanged && supportedBefore != null) {
+            for (Player p : supportedBefore) {
+                if (!hasGroundBelow(p.getX(), p.getY())) {
+                    p.setFallAttacker(attacker);
+                }
             }
         }
     }

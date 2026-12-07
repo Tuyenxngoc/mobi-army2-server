@@ -139,6 +139,193 @@ class PlayerMoveAndUpdateXYTest {
         assertEquals(200, p0.getY());
     }
 
+    @Test
+    void handlePlayerMoveSendsUpdateXYBeforeMoveArmyOnPartialBlockAndMidAirRelease() throws Exception {
+        List<Byte> timeline = new ArrayList<>();
+        RecordingMessageSender sender = new RecordingMessageSender(timeline);
+        FightManager fm = new FightManager(null, null, sender) {
+            @Override
+            void broadcastToTeam(Message ms) {
+                timeline.add(ms.getCommand());
+            }
+        };
+        FightMapManager map = fm.getFightMapManager();
+        setField(map, "width", (short) 500);
+        setField(map, "height", (short) 300);
+
+        // Nền phẳng y = 200 toàn map
+        int[] groundPixels = new int[500 * 40];
+        Arrays.fill(groundPixels, 0xFF00FF00);
+        map.addNewTiles(new MapTile(1, (short) 0, (short) 200, new ImageData(500, 40, groundPixels), true));
+
+        // Bệ cao tại x = 50..100, y = 150 (bước sang 101 sẽ rơi xuống y = 200)
+        int[] ledgePixels = new int[51 * 10];
+        Arrays.fill(ledgePixels, 0xFF00FF00);
+        map.addNewTiles(new MapTile(2, (short) 50, (short) 150, new ImageData(51, 10, ledgePixels), true));
+
+        // Tường cao tại x = 110, y = 180..204
+        int[] wallPixels = new int[10 * 25];
+        Arrays.fill(wallPixels, 0xFF00FF00);
+        map.addNewTiles(new MapTile(3, (short) 110, (short) 180, new ImageData(10, 25, wallPixels), true));
+
+        Player p = createPlayer(fm, 101, (byte) 0, (short) 100, (short) 150);
+        attachActiveTurn(fm, p, 0);
+
+        // 1. Bước khỏi bệ (100 -> 101) và thả nút lúc đang rơi giữa không trung (y = 152):
+        // Server rơi ngay xuống y = 200 và phải gửi Cmd.UPDATE_XY trước Cmd.MOVE_ARMY
+        fm.handlePlayerMove(101, (short) 101, (short) 152);
+        flushLoop(fm);
+        assertEquals(101, p.getX());
+        assertEquals(200, p.getY());
+        assertEquals(List.of(Cmd.UPDATE_XY, Cmd.MOVE_ARMY), timeline,
+                "Cmd.UPDATE_XY must be sent before Cmd.MOVE_ARMY when server settles Y ahead of client");
+
+        // 2. Đi tiếp vào tường (101 -> 120): bị chặn ở x = 109, vẫn phải gửi Cmd.UPDATE_XY trước Cmd.MOVE_ARMY
+        timeline.clear();
+        sender.clear();
+        fm.handlePlayerMove(101, (short) 120, (short) 200);
+        flushLoop(fm);
+        assertEquals(109, p.getX());
+        assertEquals(200, p.getY());
+        assertEquals(List.of(Cmd.UPDATE_XY, Cmd.MOVE_ARMY), timeline,
+                "Cmd.UPDATE_XY must be sent before Cmd.MOVE_ARMY when move is partially blocked by wall");
+    }
+
+    @Test
+    void handlePlayerShootAbortsAndAdvancesTurnWhenUpdateXYFallsIntoAbyss() throws Exception {
+        List<Byte> broadcastCommands = new ArrayList<>();
+        RecordingMessageSender sender = new RecordingMessageSender();
+        FightManager fm = new FightManager(null, null, sender) {
+            @Override
+            void broadcastToTeam(Message ms) {
+                broadcastCommands.add(ms.getCommand());
+            }
+        };
+        FightMapManager map = fm.getFightMapManager();
+        setField(map, "width", (short) 400);
+        setField(map, "height", (short) 200);
+
+        // Nền đất từ x = 0..100, sau x = 100 là vực thẳm
+        int[] pixels = new int[101 * 20];
+        Arrays.fill(pixels, 0xFF00FF00);
+        map.addNewTiles(new MapTile(1, (short) 0, (short) 100, new ImageData(101, 20, pixels), true));
+
+        Player p0 = createPlayer(fm, 101, (byte) 0, (short) 100, (short) 100);
+        p0.setTeamBlue(true);
+        Player p1 = createPlayer(fm, 202, (byte) 1, (short) 50, (short) 100);
+        p1.setTeamBlue(false);
+        Player p2 = createPlayer(fm, 303, (byte) 2, (short) 30, (short) 100);
+        p2.setTeamBlue(true);
+
+        fm.getPlayers()[0] = p0;
+        fm.getPlayers()[1] = p1;
+        fm.getPlayers()[2] = p2;
+        setField(fm, "totalPlayers", 3);
+        setField(fm, "playerTurn", 0);
+        setField(fm, "isBossTurn", false);
+        setField(fm, "phase", FightPhase.PLAYER_ACTION);
+
+        // Gửi gói bắn kèm tọa độ bước qua mép vực (100 -> 120): rơi vực chết, không được bắn đạn
+        fm.handlePlayerShoot(101, (byte) 0, (short) 120, (short) 100, (short) 45, (byte) 15, (byte) 0, (byte) 1);
+        flushLoop(fm);
+
+        assertTrue(p0.isDead(), "Player falling into abyss during shoot updateXY must die");
+        assertEquals(101, p0.getX());
+        assertFalse(broadcastCommands.contains(Cmd.FIRE_ARMY),
+                "Dead player must not emit Cmd.FIRE_ARMY after falling into abyss");
+        assertTrue(broadcastCommands.contains(Cmd.MOVE_ARMY),
+                "Server should broadcast final abyss position before advancing turn");
+        assertTrue(broadcastCommands.contains(Cmd.UPDATE_HP),
+                "Server must broadcast HP=0 update for dead player");
+        assertTrue(broadcastCommands.contains(Cmd.NEXT_TURN),
+                "Server must advance to next turn immediately");
+        assertEquals(p1, fm.getPlayerTurn(), "Turn must advance to next alive player");
+        assertEquals(FightPhase.PLAYER_ACTION, fm.getPhase());
+
+        fm.abortGame();
+        flushLoop(fm);
+    }
+
+    @Test
+    void trainingStartGameSettlesPlayersOntoGroundBeforeFirstTurnMove() throws Exception {
+        RecordingMessageSender sender = new RecordingMessageSender();
+        User trainingUser = new User(null, null) {
+            @Override
+            public short[] getEquips() {
+                return new short[5];
+            }
+
+            @Override
+            public short getGunId() {
+                return 0;
+            }
+        };
+        trainingUser.setUserId(999);
+        trainingUser.setActiveCharacterId((byte) 0);
+
+        FightMapManager customMap = new FightMapManager() {
+            @Override
+            public void loadMapId(byte mapId) {
+                try {
+                    setField(this, "width", (short) 500);
+                    setField(this, "height", (short) 300);
+                    int[] ground = new int[500 * 40];
+                    Arrays.fill(ground, 0xFF00FF00);
+                    addNewTiles(new MapTile(1, (short) 0, (short) 200, new ImageData(500, 40, ground), true));
+
+                    // Vật cản lơ lửng ngang độ cao spawn (y = 110..125) tại x = 105..110 để kiểm chứng
+                    // nếu chưa rơi xuống đất thì đi ngang từ x=100 sẽ bị chặn nhầm
+                    int[] midAirBlock = new int[6 * 16];
+                    Arrays.fill(midAirBlock, 0xFF00FF00);
+                    addNewTiles(new MapTile(2, (short) 105, (short) 110, new ImageData(6, 16, midAirBlock), true));
+
+                    short[] spawnX = new short[]{100, 300, 120, 140, 160, 180, 200, 220};
+                    short[] spawnY = new short[]{120, 120, 120, 120, 120, 120, 120, 120};
+                    setField(this, "playerInitXPositions", spawnX);
+                    setField(this, "playerInitYPositions", spawnY);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            }
+
+            @Override
+            public List<short[]> getRandomPlayerPositions(int numPlayers) {
+                return List.of(new short[]{100, 120}, new short[]{300, 120});
+            }
+        };
+
+        TrainingManager tm = new TrainingManager(trainingUser, (byte) 0, customMap, sender);
+        tm.startGame();
+
+        // Gói START_ARMY vẫn gửi tọa độ spawn gốc (100, 120) và (300, 120) cho client rơi tự nhiên
+        assertEquals(1, sender.messagesFor(999).size());
+        Message startMsg = sender.messagesFor(999).get(0);
+        assertEquals(Cmd.START_ARMY, startMsg.getCommand());
+        DataInputStream dis = readerOf(startMsg);
+        for (int i = 0; i < 5; i++) {
+            dis.readShort(); // equips
+        }
+        dis.readByte();  // mapId
+        dis.readByte();  // time
+        dis.readShort(); // teamPoints
+        assertEquals(100, dis.readShort());
+        assertEquals(120, dis.readShort());
+        dis.readShort(); // maxHp
+        assertEquals(300, dis.readShort());
+        assertEquals(120, dis.readShort());
+
+        // Sau startGame(), cả 2 player trên server đã đứng trên mặt đất y = 200
+        Player trainee = tm.getPlayers()[0];
+        Player dummy = tm.getPlayers()[1];
+        assertEquals(200, trainee.getY(), "Training player must settle onto ground after startGame");
+        assertEquals(200, dummy.getY(), "Training dummy must settle onto ground after startGame");
+
+        // Bước ngang lượt 1 đi dưới vật cản lơ lửng (y = 200) không bị chặn nhầm
+        trainee.updateXY((short) 115, (short) 200);
+        assertEquals(115, trainee.getX());
+        assertEquals(200, trainee.getY());
+    }
+
     private static FightManager createFlatGroundFight(int width, int height, int groundY) throws Exception {
         return createFlatGroundFight(width, height, groundY, null);
     }
@@ -175,9 +362,15 @@ class PlayerMoveAndUpdateXYTest {
 
     private static final class RecordingMessageSender extends MessageSender {
         private final List<Sent> sent = new ArrayList<>();
+        private final List<Byte> commandTimeline;
 
         RecordingMessageSender() {
+            this(null);
+        }
+
+        RecordingMessageSender(List<Byte> commandTimeline) {
             super(null);
+            this.commandTimeline = commandTimeline;
         }
 
         private record Sent(int userId, Message message) {
@@ -187,6 +380,9 @@ class PlayerMoveAndUpdateXYTest {
         public void sendTo(User user, Message message) {
             if (user != null) {
                 sent.add(new Sent(user.getUserId(), message));
+                if (commandTimeline != null) {
+                    commandTimeline.add(message.getCommand());
+                }
             }
         }
 
@@ -210,9 +406,18 @@ class PlayerMoveAndUpdateXYTest {
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {
-        Field field = target.getClass().getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(target, value);
+        Class<?> cls = target.getClass();
+        while (cls != null) {
+            try {
+                Field field = cls.getDeclaredField(name);
+                field.setAccessible(true);
+                field.set(target, value);
+                return;
+            } catch (NoSuchFieldException ignored) {
+                cls = cls.getSuperclass();
+            }
+        }
+        throw new NoSuchFieldException(name);
     }
 
     private static void flushLoop(FightManager fm) throws Exception {

@@ -345,6 +345,15 @@ public class FightManager implements IFightManager {
             // Cập nhật vị trí người chơi
             player.updateXY(x, y);
 
+            // Nếu tọa độ gửi kèm gói bắn khiến người chơi rơi vực chết, không bắn đạn mà chuyển lượt ngay
+            if (player.isDead()) {
+                player.setActedInMatch(true);
+                sendMessageUpdateXY(player.getIndex());
+                hasActionInTurn = true;
+                doNextTurn();
+                return;
+            }
+
             // Tạo đạn bắn
             createShoot(player, bullId, angle, force, force2, numShoot);
         }));
@@ -364,15 +373,17 @@ public class FightManager implements IFightManager {
             // Cập nhật vị trí mới
             player.updateXY(x, y);
 
+            // Nếu bước đi bị chặn (tường, hết stamina, đóng băng, lệch bước x2) hoặc server đã rơi xuống đất trước client,
+            // gửi Cmd.UPDATE_XY (53) kéo riêng client gửi TRƯỚC Cmd.MOVE_ARMY (21) để khi client nhận MOVE_ARMY,
+            // tọa độ đã khớp và không bật cờ isMove=true gây giật ngược sau 200 frame
+            if (!player.isDead() && (player.getX() != x || player.getY() != y)) {
+                sendUpdateCoordinatesTo(player.getUser(), player.getIndex());
+            }
+
             // Gửi thông báo nếu vị trí thay đổi
             if (preX != player.getX() || preY != player.getY()) {
                 player.setActedInMatch(true);
                 sendMessageUpdateXY(player.getIndex());
-            }
-
-            // Nếu bước đi bị chặn (tường, hết stamina, đóng băng, lệch bước x2), kéo riêng client gửi về đúng vị trí server
-            if (!player.isDead() && (player.getX() != x || player.getY() != y)) {
-                sendUpdateCoordinatesTo(player.getUser(), player.getIndex());
             }
 
             // Nếu người chơi chết trong lượt của mình (rơi vực), chuyển lượt ngay lập tức
@@ -942,9 +953,6 @@ public class FightManager implements IFightManager {
     }
 
     public void sendMessageUpdateXY(int index) {
-        if (fightWait == null) {
-            return;
-        }
         try {
             Player player = players[index];
             Message ms = new Message(Cmd.MOVE_ARMY);
@@ -953,7 +961,7 @@ public class FightManager implements IFightManager {
             ds.writeShort(player.getX());
             ds.writeShort(player.getY());
             ds.flush();
-            fightWait.sendToTeam(ms);
+            broadcastToTeam(ms);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -2715,7 +2723,7 @@ public class FightManager implements IFightManager {
             ds.writeInt(x);
             ds.writeInt(y);
             ds.flush();
-            fightWait.sendToTeam(ms);
+            broadcastToTeam(ms);
         } catch (IOException e) {
             log.error("Failed to send TIME_BOMB placed packet", e);
         }
@@ -2729,7 +2737,7 @@ public class FightManager implements IFightManager {
             ds.writeByte(1);
             ds.writeByte(bombId);
             ds.flush();
-            fightWait.sendToTeam(ms);
+            broadcastToTeam(ms);
         } catch (IOException e) {
             log.error("Failed to send TIME_BOMB explode packet", e);
         }

@@ -51,9 +51,11 @@ public class Player {
     protected byte pixel;
 
     protected boolean isDead;
+    protected boolean killCredited;
     protected boolean isLucky;
     protected boolean isPoisoned;
     protected Player poisonSource;
+    protected Player fallAttacker;
     protected boolean isDoubleShoot;
     protected boolean isDoubleSpeed;
     protected boolean isUsePow;
@@ -211,6 +213,7 @@ public class Player {
         isUpdateHP = true;
         isDead = true;
         isLucky = false;
+        fallAttacker = null;
     }
 
     public void nextLuck() {
@@ -371,16 +374,24 @@ public class Player {
             return;
         }
 
-        // Logic leo dốc (Slope check)
+        // Bước ngang hợp lệ do chính người chơi/boss thực hiện -> xóa dấu vết đục đất cũ
+        fallAttacker = null;
+
+        // Logic leo dốc (Slope check): xét từ cao (y - 4) xuống thấp (y), gặp đất thì đặt y lên đó.
+        // Vòng lặp không dừng sau lần gặp đất đầu tiên: các lần xét sau tính theo y mới,
+        // nên có thể leo tiếp lên lớp đất phía trên (tối đa 4 + 3 + 2 + 1 = 10px trong một bước)
+        boolean onGround = false;
         for (short i = 4; i >= 0; i--) {
             if (mapManager.isCollision(x, (short) (y - i))) {
                 y -= i;
-                return;
+                onGround = true;
             }
         }
 
         // Nếu không có đất dưới chân -> rơi (Fall)
-        updateYPosition();
+        if (!onGround) {
+            updateYPosition();
+        }
     }
 
     public synchronized void updateYPosition() {
@@ -391,13 +402,18 @@ public class Player {
         // Rơi theo từng pixel cho đến khi chạm đất hoặc ra ngoài bản đồ
         while (y < mapManager.getHeight() + 200) {
             if (mapManager.isCollision(x, y)) {
+                fallAttacker = null;
                 return;
             }
             y++;
         }
 
-        // Nếu rơi quá bản đồ thì tự sát
+        // Nếu rơi quá bản đồ thì chết; nếu do đối thủ đục mất nền đất dưới chân thì ghi nhận công hạ gục
+        Player killer = fallAttacker;
         die();
+        if (killer != null) {
+            onKilledBy(killer);
+        }
     }
 
     public boolean isCollision(short x, short y) {
@@ -551,16 +567,17 @@ public class Player {
 
     /**
      * Ghi nhận công hạ gục (nhiệm vụ, quà, XP, Cúp) khi người chơi/boss này bị tiêu diệt bởi {@code attacker}.
-     * Dùng chung cho cả sát thương đạn trực tiếp, UFO pet và sát thương độc theo lượt.
+     * Dùng chung cho sát thương đạn trực tiếp, UFO pet, sát thương độc theo lượt và đục đất làm rơi vực.
      */
     public void onKilledBy(Player attacker) {
-        if (!isDead) {
+        if (!isDead || killCredited) {
             return;
         }
         Player killer = (attacker instanceof UFOPet ufoPet) ? ufoPet.getOwner() : attacker;
         if (killer == null || killer instanceof Boss || killer == this) {
             return;
         }
+        killCredited = true;
 
         // Hộp quà trong trận: cả 2 phe đều nhận được khi phá vỡ
         switch (characterId) {
@@ -640,6 +657,7 @@ public class Player {
                 && y <= fightManager.getFightMapManager().getHeight()) {
             this.x = x;
             this.y = y;
+            this.fallAttacker = null;
         }
     }
 

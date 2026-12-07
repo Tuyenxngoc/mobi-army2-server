@@ -29,12 +29,17 @@ public class TrainingManager implements IFightBase {
     private final MessageSender messageSender;
 
     public TrainingManager(User trainingUser, byte mapId) {
+        this(trainingUser, mapId, new FightMapManager(),
+                ApplicationContext.getInstance().getBean(MessageSender.class));
+    }
+
+    TrainingManager(User trainingUser, byte mapId, FightMapManager fightMapManager, MessageSender messageSender) {
         this.trainingUser = trainingUser;
         this.mapId = mapId;
         this.players = new Player[2];
-        this.fightMapManager = new FightMapManager();
+        this.fightMapManager = fightMapManager;
         this.bulletManager = new BulletManager(this, fightMapManager);
-        this.messageSender = ApplicationContext.getInstance().getBean(MessageSender.class);
+        this.messageSender = messageSender;
     }
 
     @Override
@@ -75,6 +80,11 @@ public class TrainingManager implements IFightBase {
             messageSender.sendTo(trainingUser, ms);
         } catch (IOException e) {
             e.printStackTrace();
+        }
+
+        // Hạ chân người chơi và bia tập xuống mặt đất sau khi gửi tọa độ spawn gốc (khớp client falling = true)
+        for (Player player : players) {
+            player.updateYPosition();
         }
     }
 
@@ -191,6 +201,9 @@ public class TrainingManager implements IFightBase {
         try {
             // Cập nhật vị trí người chơi
             player.updateXY(x, y);
+            if (player.isDead()) {
+                return;
+            }
 
             // Lưu tọa độ ban đầu của người chơi trước khi bắn
             int xS = player.getX();
