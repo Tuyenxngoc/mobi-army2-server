@@ -40,6 +40,7 @@ public class Bullet {
     protected short peakY;//Giá trị cực đại của Y
 
     protected short frame;// Số frame đã đi qua kể từ khi bắn
+    protected boolean hasExitedShooter;// Đạn đã thoát khỏi hitbox người bắn hay chưa
     protected boolean canPassThroughPlayers;// Đạn có thể xuyên qua player
     protected boolean canPassThroughMap;// Đạn có thể xuyên qua map
     protected boolean canCollide = true;// Đạn có thể va chạm

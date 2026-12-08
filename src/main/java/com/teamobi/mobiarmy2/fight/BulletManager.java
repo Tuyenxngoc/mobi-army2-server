@@ -184,12 +184,20 @@ public class BulletManager {
 
             // Check player collision
             if (!canPassThroughPlayers) {
+                Player shooter = bullet.getPlayer();
                 for (int j = 0; j < fightManager.getTotalPlayers(); j++) {
                     Player target = fightManager.getPlayers()[j];
 
                     if (target == null) continue;
 
                     if (!target.shouldCollide() || !target.shouldCollideWith(bullet)) continue;
+
+                    if (target == shooter && !bullet.isHasExitedShooter()) {
+                        if (!target.isCollision(X, Y)) {
+                            bullet.setHasExitedShooter(true);
+                        }
+                        continue;
+                    }
 
                     if (target.isCollision(X, Y)) {
                         return new short[]{X, Y, 1};
