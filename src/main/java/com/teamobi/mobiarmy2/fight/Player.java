@@ -278,9 +278,12 @@ public class Player {
         if (this instanceof Boss) {
             return false;
         }
-        if (fightManager instanceof IFightManager fm && fm.getMatchMapId() == 38) {
-            FightMapManager map = fm.getFightMapManager();
-            return map != null && map.isOnBrick(x, y, 103);
+        if (fightManager instanceof IFightManager fm) {
+            byte mapId = fm.getMatchMapId();
+            if (mapId == 38 || mapId == FightManager.CURSED_ISLAND_MAP_ID) {
+                FightMapManager map = fm.getFightMapManager();
+                return map != null && map.isOnBrick(x, y, 103);
+            }
         }
         return false;
     }

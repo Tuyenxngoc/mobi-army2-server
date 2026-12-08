@@ -45,6 +45,9 @@ public class FightManager implements IFightManager {
     private static final int MAX_PLAY_TIME = 30;
     public static final byte ICE_FORTRESS_MAP_ID = 40;
     public static final int ICE_FORTRESS_MAX_WAVES = 3;
+    public static final byte CURSED_ISLAND_MAP_ID = 41;
+    public static final int CURSED_ISLAND_SUMMON_INTERVAL = 4;
+    public static final int CURSED_ISLAND_MAX_ALIVE_BOSSES = 6;
     private static final byte[][] BOSS_COUNTS = {
             {4, 6, 6, 8, 8, 8, 10, 10},
             {4, 6, 6, 6, 8, 8, 10, 10},
@@ -1344,6 +1347,23 @@ public class FightManager implements IFightManager {
                     spawnBosses.add(new RobotSpider(this, spiderX[2], spiderY[2], 1100));
                 }
             }
+
+            case CURSED_ISLAND_MAP_ID -> {// Đảo nguyền rủa
+                spawnBosses.add(new TRex(this, (short) 730, (short) 356, 6500));
+
+                int spiderCount = playerCount >= 3 ? 2 : 1;
+                short[] spiderX = {795, 890};
+                for (int i = 0; i < spiderCount; i++) {
+                    spawnBosses.add(new VenomousSpider(this, spiderX[i], (short) 220, 1500));
+                }
+
+                int ghostCount = playerCount >= 6 ? 3 : (playerCount >= 3 ? 2 : 1);
+                short[] ghostX = {620, 820, 460};
+                short[] ghostY = {90, 70, 80};
+                for (int i = 0; i < ghostCount; i++) {
+                    spawnBosses.add(new Ghost(this, ghostX[i], ghostY[i], 1300));
+                }
+            }
         }
 
         // Thêm boss vào danh sách
@@ -1485,6 +1505,7 @@ public class FightManager implements IFightManager {
         // Spawn boss phát sinh trong lượt (ví dụ Ghost2 phân tách ở map 39) trước khi kiểm tra thắng/thua
         flushPendingBosses();
         maybeSpawnNextBossWave();
+        maybeSummonCursedIslandReinforcement();
 
         // Kiểm tra kết quả trận đấu
         MatchResult result = getMatchResult();
@@ -1776,14 +1797,47 @@ public class FightManager implements IFightManager {
     }
 
     private boolean hasAliveBoss() {
+        return countAliveCombatBosses() > 0;
+    }
+
+    private int countAliveCombatBosses() {
+        int count = 0;
         for (int i = MAX_USER_FIGHT; i < totalPlayers; i++) {
             Boss boss = (Boss) players[i];
             if (boss != null && !boss.isDead() && !(boss instanceof UFOPet)
                     && !INVALID_CHARACTER_IDS.contains(boss.getCharacterId())) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private boolean hasAliveBossOfType(Class<? extends Boss> bossClass) {
+        for (int i = MAX_USER_FIGHT; i < totalPlayers; i++) {
+            if (bossClass.isInstance(players[i]) && !players[i].isDead()) {
                 return true;
             }
         }
         return false;
+    }
+
+    private void maybeSummonCursedIslandReinforcement() {
+        if (!isBossRoom() || getMatchMapId() != CURSED_ISLAND_MAP_ID) {
+            return;
+        }
+        if (turnCount <= 0 || turnCount % CURSED_ISLAND_SUMMON_INTERVAL != 0) {
+            return;
+        }
+        if (!hasAlivePlayer() || !hasAliveBossOfType(TRex.class)) {
+            return;
+        }
+        if (countAliveCombatBosses() >= CURSED_ISLAND_MAX_ALIVE_BOSSES || totalPlayers >= MAX_ELEMENT_FIGHT) {
+            return;
+        }
+        short spawnX = (short) RandomUtil.nextInt(450, 900);
+        short spawnY = (short) RandomUtil.nextInt(40, 120);
+        spawnBosses(List.of(new Ghost(this, spawnX, spawnY, 1100)));
+        sendWaveAnnouncement("Đảo nguyền rủa: T-Rex triệu hồi 1 Ma hộ vệ!");
     }
 
     private void sendWaveAnnouncement(String message) {
@@ -2408,8 +2462,8 @@ public class FightManager implements IFightManager {
                 return 68;
             }
 
-            // Khí cầu & Pháo đài băng: Vàng
-            case 36, ICE_FORTRESS_MAP_ID -> {
+            // Khí cầu, Pháo đài băng & Đảo nguyền rủa: Vàng
+            case 36, ICE_FORTRESS_MAP_ID, CURSED_ISLAND_MAP_ID -> {
                 return 66;
             }
 

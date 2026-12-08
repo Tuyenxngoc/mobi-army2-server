@@ -67,7 +67,7 @@ class IceFortressMapTest {
     void roomManagerRegistersIceFortressAndContinuousRoom() {
         assertEquals(RoomManager.BOSS_ROOM_MAP_ID.length, RoomManager.BOSS_ROOM_BOSS_ID.length);
         assertEquals(RoomManager.BOSS_ROOM_NAME.length, RoomManager.BOSS_ROOM_MAP_LIMIT.length);
-        assertEquals(40, RoomManager.BOSS_ROOM_MAP_ID[RoomManager.BOSS_ROOM_MAP_ID.length - 1]);
+        assertEquals(40, RoomManager.BOSS_ROOM_MAP_ID[10]);
 
         ApplicationContext ctx = ApplicationContext.getInstance();
         ctx.registerBean(MessageSender.class, new MessageSender(null));
