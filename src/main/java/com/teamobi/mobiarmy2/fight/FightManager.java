@@ -48,6 +48,9 @@ public class FightManager implements IFightManager {
     public static final byte CURSED_ISLAND_MAP_ID = 41;
     public static final int CURSED_ISLAND_SUMMON_INTERVAL = 4;
     public static final int CURSED_ISLAND_MAX_ALIVE_BOSSES = 6;
+    public static final byte NUCLEAR_CORE_MAP_ID = 42;
+    public static final int NUCLEAR_CORE_ENERGY_LEAK_INTERVAL = 4;
+    public static final int NUCLEAR_CORE_ENERGY_LEAK_ANGRY = 20;
     private static final byte[][] BOSS_COUNTS = {
             {4, 6, 6, 8, 8, 8, 10, 10},
             {4, 6, 6, 6, 8, 8, 10, 10},
@@ -1364,6 +1367,22 @@ public class FightManager implements IFightManager {
                     spawnBosses.add(new Ghost(this, ghostX[i], ghostY[i], 1300));
                 }
             }
+
+            case NUCLEAR_CORE_MAP_ID -> {// Lò phản ứng hạt nhân
+                int robotCount = playerCount >= 3 ? 3 : 2;
+                short[] robotX = {700, 885, 905};
+                short[] robotY = {177, 303, 435};
+                for (int i = 0; i < robotCount; i++) {
+                    spawnBosses.add(new Robot(this, robotX[i], robotY[i], 2600));
+                }
+
+                int boomCount = playerCount >= 3 ? 3 : 2;
+                short[] boomX = {545, 545, 810};
+                short[] boomY = {435, 295, 435};
+                for (int i = 0; i < boomCount; i++) {
+                    spawnBosses.add(new BigBoom(this, boomX[i], boomY[i], 1100));
+                }
+            }
         }
 
         // Thêm boss vào danh sách
@@ -1506,6 +1525,7 @@ public class FightManager implements IFightManager {
         flushPendingBosses();
         maybeSpawnNextBossWave();
         maybeSummonCursedIslandReinforcement();
+        maybeTriggerNuclearEnergyLeak();
 
         // Kiểm tra kết quả trận đấu
         MatchResult result = getMatchResult();
@@ -1838,6 +1858,29 @@ public class FightManager implements IFightManager {
         short spawnY = (short) RandomUtil.nextInt(40, 120);
         spawnBosses(List.of(new Ghost(this, spawnX, spawnY, 1100)));
         sendWaveAnnouncement("Đảo nguyền rủa: T-Rex triệu hồi 1 Ma hộ vệ!");
+    }
+
+    private void maybeTriggerNuclearEnergyLeak() {
+        if (!isBossRoom() || getMatchMapId() != NUCLEAR_CORE_MAP_ID) {
+            return;
+        }
+        if (turnCount <= 0 || turnCount % NUCLEAR_CORE_ENERGY_LEAK_INTERVAL != 0) {
+            return;
+        }
+        if (!hasAlivePlayer() || !hasAliveBoss()) {
+            return;
+        }
+        for (int i = 0; i < MAX_USER_FIGHT; i++) {
+            Player player = players[i];
+            if (player == null || player.isDead()) {
+                continue;
+            }
+            player.updateAngry(NUCLEAR_CORE_ENERGY_LEAK_ANGRY);
+            if (player.isUpdateAngry()) {
+                sendAngryUpdate((byte) i);
+            }
+        }
+        sendWaveAnnouncement("Lò phản ứng rò rỉ năng lượng: Toàn đội +20 tức giận!");
     }
 
     private void sendWaveAnnouncement(String message) {
@@ -2462,8 +2505,8 @@ public class FightManager implements IFightManager {
                 return 68;
             }
 
-            // Khí cầu, Pháo đài băng & Đảo nguyền rủa: Vàng
-            case 36, ICE_FORTRESS_MAP_ID, CURSED_ISLAND_MAP_ID -> {
+            // Khí cầu, Pháo đài băng, Đảo nguyền rủa & Lò phản ứng: Vàng
+            case 36, ICE_FORTRESS_MAP_ID, CURSED_ISLAND_MAP_ID, NUCLEAR_CORE_MAP_ID -> {
                 return 66;
             }
 
