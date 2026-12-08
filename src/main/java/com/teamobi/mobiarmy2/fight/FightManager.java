@@ -1195,7 +1195,7 @@ public class FightManager implements IFightManager {
                 for (byte i = 0; i < bossCount; i++) {
                     short bossX = (short) ((i % 2 == 0) ? RandomUtil.nextInt(95, 315) : RandomUtil.nextInt(890, 1070));
                     short bossY = (short) (50 + 40 * RandomUtil.nextInt(3));
-                    short bossHealth = 1000;
+                    short bossHealth = 800;
                     Boss boss = new BigBoom(this, bossX, bossY, bossHealth);
                     spawnBosses.add(boss);
                 }
@@ -1206,7 +1206,7 @@ public class FightManager implements IFightManager {
                 for (byte i = 0; i < bossCount; i++) {
                     short bossX = (short) (RandomUtil.nextInt(445, 800) + i * 50);
                     short bossY = 180;
-                    short bossHealth = 1500;
+                    short bossHealth = 1100;
                     Boss boss = new BigBoom(this, bossX, bossY, bossHealth);
                     spawnBosses.add(boss);
                 }
@@ -1219,7 +1219,7 @@ public class FightManager implements IFightManager {
                 for (byte i = 0; i < bossCount; i++) {
                     short x = tempX[i % tempX.length];
                     short y = tempY[i % tempY.length];
-                    Boss boss = new RobotSpider(this, x, y, (short) 1500);
+                    Boss boss = new RobotSpider(this, x, y, (short) 900);
                     spawnBosses.add(boss);
                 }
             }
@@ -1230,7 +1230,7 @@ public class FightManager implements IFightManager {
                 for (int i = 0; i < bossCount; i++) {
                     short X = tempX[i % tempX.length];
                     short Y = 200;
-                    Boss boss = new Robot(this, X, Y, (short) 3700);
+                    Boss boss = new Robot(this, X, Y, (short) 2750);
                     spawnBosses.add(boss);
                 }
             }
@@ -1238,13 +1238,13 @@ public class FightManager implements IFightManager {
             case 34 -> {// T. rex máy
                 short X = 886;
                 short Y = 428;
-                Boss tRex = new TRex(this, X, Y, (short) 15000);
+                Boss tRex = new TRex(this, X, Y, (short) 8000);
                 spawnBosses.add(tRex);
 
                 byte bossCount = BOSS_COUNTS[4][countIndex];
                 for (byte i = 0; i < bossCount; i++) {
                     X = (short) (RandomUtil.nextInt(470, 755));
-                    Boss bigBoom = new BigBoom(this, X, Y, (short) 1500);
+                    Boss bigBoom = new BigBoom(this, X, Y, (short) 600);
                     spawnBosses.add(bigBoom);
                 }
             }
@@ -1254,7 +1254,7 @@ public class FightManager implements IFightManager {
                 for (byte i = 0; i < bossCount; i++) {
                     short X = (short) (RandomUtil.nextInt(300, 800));
                     short Y = (short) RandomUtil.nextInt(-350, 100);
-                    Boss boss = new UFO(this, X, Y, (short) 4500);
+                    Boss boss = new UFO(this, X, Y, (short) 1650);
                     spawnBosses.add(boss);
                 }
             }
@@ -1267,16 +1267,16 @@ public class FightManager implements IFightManager {
                 balloon.getBodyParts()[0] = balloon;
                 spawnBosses.add(balloon);
 
-                BalloonGun balloonGun = new BalloonGun(this, (short) (X + 51), (short) (Y + 19), (short) 2000);
+                BalloonGun balloonGun = new BalloonGun(this, (short) (X + 51), (short) (Y + 19), (short) 2900);
                 balloon.getBodyParts()[1] = balloonGun;
                 spawnBosses.add(balloonGun);
 
-                BalloonGunBig balloonGunBig = new BalloonGunBig(this, (short) (X - 5), (short) (Y + 30), (short) 2500);
+                BalloonGunBig balloonGunBig = new BalloonGunBig(this, (short) (X - 5), (short) (Y + 30), (short) 3700);
                 balloon.getBodyParts()[2] = balloonGunBig;
                 spawnBosses.add(balloonGunBig);
 
                 BalloonFanBack balloonFanBack = new BalloonFanBack(this, (short) (X - 67), (short) (Y - 6),
-                        (short) 1000);
+                        (short) 1650);
                 balloon.getBodyParts()[3] = balloonFanBack;
                 spawnBosses.add(balloonFanBack);
             }
@@ -1286,7 +1286,7 @@ public class FightManager implements IFightManager {
                 for (byte i = 0; i < bossCount; i++) {
                     short X = (short) RandomUtil.nextInt(20, fightMapManager.getWidth() - 20);
                     short Y = (short) 250;
-                    Boss boss = new VenomousSpider(this, X, Y, (short) 3800);
+                    Boss boss = new VenomousSpider(this, X, Y, (short) 1650);
                     spawnBosses.add(boss);
                 }
             }
@@ -1296,7 +1296,7 @@ public class FightManager implements IFightManager {
                 for (byte i = 0; i < bossCount; i++) {
                     short X = (short) ((short) 700 - i * 80);
                     short Y = (short) (RandomUtil.nextInt(30));
-                    Boss boss = new Ghost(this, X, Y, (short) 1800);
+                    Boss boss = new Ghost(this, X, Y, (short) 1400);
                     spawnBosses.add(boss);
                 }
             }
@@ -1306,7 +1306,7 @@ public class FightManager implements IFightManager {
                 for (byte i = 0; i < bossCount; i++) {
                     short X = (short) (700 - i * 80);
                     short Y = (short) RandomUtil.nextInt(30);
-                    Boss boss = new Ghost2(this, X, Y, (short) 1800);
+                    Boss boss = new Ghost2(this, X, Y, (short) 1400);
                     spawnBosses.add(boss);
                 }
             }
