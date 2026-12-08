@@ -7,7 +7,7 @@ public class UFO extends Boss {
     private boolean turnShoot;
 
     public UFO(IFightManager fightManager, short x, short y, int maxHp) {
-        super(fightManager, (byte) 16, "UFO", x, y, (short) 51, (short) 46, maxHp, 4);
+        super(fightManager, (byte) 16, "UFO", x, y, (short) 51, (short) 46, maxHp, 35);
         super.isFlying = true;
         turnShoot = false;
     }

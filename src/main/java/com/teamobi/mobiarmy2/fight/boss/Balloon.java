@@ -13,7 +13,7 @@ public class Balloon extends Boss {
     private int currentTurn = -1;
 
     public Balloon(IFightManager fightManager, short x, short y) {
-        super(fightManager, (byte) 17, "Balloon", x, y, (short) 0, (short) 0, (short) 1, 4);
+        super(fightManager, (byte) 17, "Balloon", x, y, (short) 0, (short) 0, (short) 1, 20);
         super.isFlying = true;
     }
 
