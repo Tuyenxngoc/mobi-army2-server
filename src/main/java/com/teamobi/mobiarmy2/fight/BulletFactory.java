@@ -117,14 +117,14 @@ public class BulletFactory {
                     if (isUsingItem || (characterId != 0 && characterId != 14)) {
                         return bullets;
                     }
-                    bullets.add(new Bullet(bulletManager, (byte) 0, (pl.isUsePow() ? 800 : (numShoot == 2 ? 210 : 280)),
+                    bullets.add(new Bullet(bulletManager, (byte) 0, BulletDamage.GUNNER.damage(pl.isUsePow(), numShoot == 2),
                             pl, x, y, vx, vy, profile.windPercent(), profile.gravity()));
                 }
                 case 1 -> { // Aka
                     if (isUsingItem || characterId != 1) {
                         return bullets;
                     }
-                    int damage = pl.isUsePow() ? 135 : (numShoot == 2 ? 109 : 145);
+                    int damage = BulletDamage.AKA.damage(pl.isUsePow(), numShoot == 2);
                     int n = pl.isUsePow() ? 6 : 2;
                     for (int i = 0; i < n; i++) {
                         bullets.add(new Bullet(bulletManager, (byte) 1, damage, pl, x, y, vx, vy,
@@ -136,7 +136,7 @@ public class BulletFactory {
                         return bullets;
                     }
                     int n = pl.isUsePow() ? 4 : 2;
-                    int damage = pl.isUsePow() ? 120 : (numShoot == 2 ? 75 : 100);
+                    int damage = BulletDamage.TRIPLE.damage(pl.isUsePow(), numShoot == 2);
                     for (int i = 0; i < n; i++) {
                         int arg = angle + i * 5;
                         int[] traj1 = getInitTrajectory(pl, arg, force, 20);
@@ -165,7 +165,7 @@ public class BulletFactory {
                         pl.getUser().updateMission(5, 1);
                         pl.getUser().updateDailyMission(DailyMissionType.THROW_B52, 1);
                     }
-                    bullets.add(new ItemBomB52(bulletManager, 600, pl, x, y, vx, vy));
+                    bullets.add(new ItemBomB52(bulletManager, BulletDamage.ITEM_B52.damage(), pl, x, y, vx, vy));
                 }
 
                 // Item bay
@@ -183,7 +183,7 @@ public class BulletFactory {
                         return bullets;
                     }
                     for (int i = 0; i < 3; i++) {
-                        bullets.add(new Bullet(bulletManager, (byte) 6, 200, pl, x, y, vx, vy,
+                        bullets.add(new Bullet(bulletManager, (byte) 6, BulletDamage.ITEM_DIG_BOMB.damage(), pl, x, y, vx, vy,
                                 profile.windPercent(), profile.gravity()));
                     }
                 }
@@ -193,17 +193,17 @@ public class BulletFactory {
                     if (pl.getUsedItemId() != 7) {
                         return bullets;
                     }
-                    bullets.add(new Bullet(bulletManager, (byte) 7, 500, pl, x, y, vx, vy,
+                    bullets.add(new Bullet(bulletManager, (byte) 7, BulletDamage.ITEM_GRENADE.damage(), pl, x, y, vx, vy,
                             profile.windPercent(), profile.gravity()));
                 }
 
                 // Item to nhen
                 case 8 -> {
                     if (characterId == 13 || pl.getUsedItemId() == 9) {
-                        bullets.add(new ItemToNhen(bulletManager, 300, pl, x, y, vx, vy));
+                        bullets.add(new ItemToNhen(bulletManager, BulletDamage.ITEM_SPIDER_WEB.damage(), pl, x, y, vx, vy));
                     }
                     if (characterId == 22) {
-                        bullets.add(new SpiderDropSilk(bulletManager, 300, pl));
+                        bullets.add(new SpiderDropSilk(bulletManager, BulletDamage.BOSS_SPIDER_SILK.damage(), pl));
                     }
                 }
 
@@ -219,7 +219,7 @@ public class BulletFactory {
                         vx = traj[2];
                         vy = traj[3];
                         bullets.add(new Bullet(bulletManager, (byte) 9,
-                                pl.isUsePow() ? 210 : (numShoot == 2 ? 79 : 105), pl, x, y, vx, vy,
+                                BulletDamage.KING_KONG.damage(pl.isUsePow(), numShoot == 2), pl, x, y, vx, vy,
                                 profile.windPercent(), profile.gravity()));
                     }
                 }
@@ -230,7 +230,7 @@ public class BulletFactory {
                     }
                     for (int i = 0; i < 3; i++) {
                         bullets.add(new Bullet(bulletManager, (byte) 10,
-                                pl.isUsePow() ? 270 : (numShoot == 2 ? 80 : 107), pl, x, y, vx, vy,
+                                BulletDamage.ROCKET.damage(pl.isUsePow(), numShoot == 2), pl, x, y, vx, vy,
                                 profile.windPercent(), profile.gravity()));
                     }
                 }
@@ -241,7 +241,7 @@ public class BulletFactory {
                     }
                     for (int i = 0; i < 5; i++) {
                         bullets.add(new Bullet(bulletManager, (byte) 11,
-                                pl.isUsePow() ? 170 : (numShoot == 2 ? 47 : 62), pl, x, y, vx, vy,
+                                BulletDamage.GRANOS.damage(pl.isUsePow(), numShoot == 2), pl, x, y, vx, vy,
                                 profile.windPercent(), profile.gravity()));
                     }
                 }
@@ -260,7 +260,7 @@ public class BulletFactory {
                     if (characterId != 13 && pl.getUsedItemId() != 16) {
                         return bullets;
                     }
-                    bullets.add(new ItemLaser(bulletManager, 500, pl, x, y, vx, vy));
+                    bullets.add(new ItemLaser(bulletManager, BulletDamage.ITEM_LASER.damage(), pl, x, y, vx, vy));
                 }
 
                 // Item dan trai pha
@@ -268,7 +268,7 @@ public class BulletFactory {
                     if (pl.getUsedItemId() != 11) {
                         return bullets;
                     }
-                    bullets.add(new ItemTraiPha(bulletManager, 200, pl, x, y, vx, vy));
+                    bullets.add(new ItemTraiPha(bulletManager, BulletDamage.ITEM_CANNON.damage(), pl, x, y, vx, vy));
                 }
 
                 // Apache
@@ -276,17 +276,17 @@ public class BulletFactory {
                     if (isUsingItem || characterId != 8) {
                         return bullets;
                     }
-                    bullets.add(new ApaBullet(bulletManager, pl.isUsePow() ? 230 : (numShoot == 2 ? 81 : 108), pl, x, y,
+                    bullets.add(new ApaBullet(bulletManager, BulletDamage.APACHE.damage(pl.isUsePow(), numShoot == 2), pl, x, y,
                             vx, vy, angle, force, force2));
                 }
 
-                // Chicky (tách sát thương đạn mẹ / trứng: thường 150+240=390, x2 113+180=586/2 lượt, Pow 300+480=780)
+                // Chicky
                 case 19 -> {
                     if (isUsingItem || characterId != 6) {
                         return bullets;
                     }
-                    int motherDamage = pl.isUsePow() ? 300 : (numShoot == 2 ? 113 : 150);
-                    int eggDamage = pl.isUsePow() ? 480 : (numShoot == 2 ? 180 : 240);
+                    int motherDamage = BulletDamage.CHICKY.damage(pl.isUsePow(), numShoot == 2);
+                    int eggDamage = BulletDamage.CHICKY_EGG.damage(pl.isUsePow(), numShoot == 2);
                     bullets.add(new ChickyBullet(bulletManager, motherDamage, eggDamage, pl, x, y, vx, vy, force2));
                 }
 
@@ -295,7 +295,7 @@ public class BulletFactory {
                     if (isUsingItem || characterId != 7) {
                         return bullets;
                     }
-                    bullets.add(new TazranBullet(bulletManager, pl.isUsePow() ? 800 : (numShoot == 2 ? 255 : 340), pl,
+                    bullets.add(new TazranBullet(bulletManager, BulletDamage.TAZRAN.damage(pl.isUsePow(), numShoot == 2), pl,
                             x, y, vx, vy));
                 }
 
@@ -304,7 +304,7 @@ public class BulletFactory {
                     if (pl.getUsedItemId() != 18) {
                         return bullets;
                     }
-                    bullets.add(new ItemChuotGanBom(bulletManager, 500, pl, x, y, force, angle < 89));
+                    bullets.add(new ItemChuotGanBom(bulletManager, BulletDamage.ITEM_MOUSE_BOMB.damage(), pl, x, y, force, angle < 89));
                 }
 
                 // Item Sao Bang
@@ -312,7 +312,7 @@ public class BulletFactory {
                     if (pl.getUsedItemId() != 21) {
                         return bullets;
                     }
-                    bullets.add(new ItemSaoBang(bulletManager, 200, pl, x, y, vx, vy));
+                    bullets.add(new ItemSaoBang(bulletManager, BulletDamage.ITEM_METEOR.damage(), pl, x, y, vx, vy));
                 }
 
                 // Item Dan xuyen dat
@@ -321,7 +321,7 @@ public class BulletFactory {
                         return bullets;
                     }
                     vy = (force * Utils.sin(-angle) >> 10);
-                    bullets.add(new ItemXuyenDat(bulletManager, 500, pl, x, y, vx, vy, force));
+                    bullets.add(new ItemXuyenDat(bulletManager, BulletDamage.ITEM_PIERCE.damage(), pl, x, y, vx, vy, force));
                 }
 
                 // Item ten lua
@@ -329,7 +329,7 @@ public class BulletFactory {
                     if (pl.getUsedItemId() != 19) {
                         return bullets;
                     }
-                    bullets.add(new ItemTenLua(bulletManager, 200, pl, x, y, vx, vy, force));
+                    bullets.add(new ItemTenLua(bulletManager, BulletDamage.ITEM_MISSILE.damage(), pl, x, y, vx, vy, force));
                 }
 
                 // Item mua dan
@@ -338,7 +338,7 @@ public class BulletFactory {
                         return bullets;
                     }
                     int newVy = -force / 2;
-                    bullets.add(new ItemMuaDan(bulletManager, 200, pl, x, y, 0, newVy));
+                    bullets.add(new ItemMuaDan(bulletManager, BulletDamage.ITEM_BULLET_RAIN.damage(), pl, x, y, 0, newVy));
                 }
 
                 // Item khoang dat
@@ -355,7 +355,7 @@ public class BulletFactory {
                     if (characterId != 12) {
                         return bullets;
                     }
-                    bullets.add(new BigBoomBum(bulletManager, 1000, pl));
+                    bullets.add(new BigBoomBum(bulletManager, BulletDamage.BOSS_BIG_BOOM.damage(), pl));
                 }
 
                 // Small boom bum
@@ -363,7 +363,7 @@ public class BulletFactory {
                     if (characterId != 11) {
                         return bullets;
                     }
-                    bullets.add(new SmallBoomBum(bulletManager, 100, pl));
+                    bullets.add(new SmallBoomBum(bulletManager, BulletDamage.BOSS_SMALL_BOOM.damage(), pl));
                 }
 
                 // dan nhen
@@ -372,7 +372,7 @@ public class BulletFactory {
                         return bullets;
                     }
                     for (int i = 0; i < 5; i++) {
-                        bullets.add(new Bullet(bulletManager, (byte) 33, 120, pl, x, y, vx, vy,
+                        bullets.add(new Bullet(bulletManager, (byte) 33, BulletDamage.BOSS_SPIDER_SHOT.damage(), pl, x, y, vx, vy,
                                 profile.windPercent(), profile.gravity()));
                     }
                 }
@@ -391,7 +391,7 @@ public class BulletFactory {
                     if (characterId != 15 && characterId != 14) {
                         return bullets;
                     }
-                    bullets.add(new Jump(bulletManager, 1200, pl));
+                    bullets.add(new Jump(bulletManager, BulletDamage.BOSS_JUMP.damage(), pl));
                 }
 
                 // Jump Fly
@@ -407,7 +407,7 @@ public class BulletFactory {
                     if (characterId != 15) {
                         return bullets;
                     }
-                    bullets.add(new BigRocKet(bulletManager, 570, pl));
+                    bullets.add(new BigRocKet(bulletManager, BulletDamage.BOSS_TREX_ROCKET.damage(), pl));
                 }
 
                 // T-rex lazer
@@ -415,7 +415,7 @@ public class BulletFactory {
                     if (characterId != 15) {
                         return bullets;
                     }
-                    bullets.add(new Bullet(bulletManager, (byte) 40, 220, pl,
+                    bullets.add(new Bullet(bulletManager, (byte) 40, BulletDamage.BOSS_TREX_LASER.damage(), pl,
                             x + profile.startOffsetX(), y + profile.startOffsetY(), vx, vy,
                             profile.windPercent(), profile.gravity()));
                 }
@@ -425,7 +425,7 @@ public class BulletFactory {
                     if (characterId != 15) {
                         return bullets;
                     }
-                    bullets.add(new Bullet(bulletManager, (byte) 41, 200, pl,
+                    bullets.add(new Bullet(bulletManager, (byte) 41, BulletDamage.BOSS_TREX_WHITE.damage(), pl,
                             x + profile.startOffsetX(), y + profile.startOffsetY(), vx, vy,
                             profile.windPercent(), profile.gravity()));
                 }
@@ -435,7 +435,7 @@ public class BulletFactory {
                     if (characterId != 16) {
                         return bullets;
                     }
-                    int damage = (pl instanceof UFOPet ufoPet) ? ufoPet.getLaserDamage() : 1000;
+                    int damage = (pl instanceof UFOPet ufoPet) ? ufoPet.getLaserDamage() : BulletDamage.BOSS_UFO_LASER.damage();
                     Bullet bullet = new Bullet(bulletManager, (byte) 42, damage, pl, pl.getX(), pl.getY(), vx, vy,
                             profile.windPercent(), profile.gravity());
                     bullet.setCanSuperType(false);
@@ -454,7 +454,7 @@ public class BulletFactory {
                         // if (x > this.fm.mapMNG.getWidth()) {
                         // x = 105 - (x - this.fm.mapMNG.getWidth());
                         // }
-                        bullets.add(new Bullet(bulletManager, (byte) 43, 300, pl, x,
+                        bullets.add(new Bullet(bulletManager, (byte) 43, BulletDamage.BOSS_BALLOON_GUN_BIG.damage(), pl, x,
                                 (short) (y + profile.startOffsetY()), vx, vy,
                                 profile.windPercent(), profile.gravity()));
                     }
@@ -469,7 +469,7 @@ public class BulletFactory {
                     for (int i = 0; i < 15; i++) {
                         vxrd = (short) RandomUtil.nextInt(-10, 10);
                         bullets.add(
-                                new Bullet(bulletManager, (byte) 44, 100, pl,
+                                new Bullet(bulletManager, (byte) 44, BulletDamage.BOSS_BALLOON_GUN.damage(), pl,
                                         x + profile.startOffsetX(), y + profile.startOffsetY(), vx + vxrd, vy,
                                         profile.windPercent(), profile.gravity()));
                     }
@@ -480,7 +480,7 @@ public class BulletFactory {
                     if (characterId != 17) {
                         return bullets;
                     }
-                    bullets.add(new BalloonLazer(bulletManager, 500, pl, x + 65, y - 27));
+                    bullets.add(new BalloonLazer(bulletManager, BulletDamage.BOSS_BALLOON_LASER.damage(), pl, x + 65, y - 27));
                 }
 
                 case 47 -> {
@@ -491,7 +491,7 @@ public class BulletFactory {
                         int arg = angle + i * 5;
                         int[] traj = getInitTrajectory(pl, arg, force, profile.startRadius());
 
-                        bullets.add(new Bullet(bulletManager, (byte) 47, 400, pl, traj[0], traj[1], traj[2], traj[3],
+                        bullets.add(new Bullet(bulletManager, (byte) 47, BulletDamage.BOSS_VENOMOUS_SPIDER_SHOT.damage(), pl, traj[0], traj[1], traj[2], traj[3],
                                 profile.windPercent(), profile.gravity()));
                     }
                 }
@@ -501,7 +501,7 @@ public class BulletFactory {
                         return bullets;
                     }
                     bullets.add(new MagentaBulletNew(bulletManager, (byte) 49,
-                            pl.isUsePow() ? 860 : (numShoot == 2 ? 308 : 410), pl, x, y, vx, vy, force));
+                            BulletDamage.MAGENTA.damage(pl.isUsePow(), numShoot == 2), pl, x, y, vx, vy, force));
                 }
 
                 // Item tu sat
@@ -509,7 +509,7 @@ public class BulletFactory {
                     if (pl.getUsedItemId() != 24) {
                         return bullets;
                     }
-                    bullets.add(new ItemTuSat(bulletManager, 1500, pl));
+                    bullets.add(new ItemTuSat(bulletManager, BulletDamage.ITEM_SUICIDE.damage(), pl));
                 }
 
                 // Item bom mu
@@ -526,7 +526,7 @@ public class BulletFactory {
                     if (pl.getUsedItemId() != 26) {
                         return bullets;
                     }
-                    bullets.add(new ItemKhoanDat2(bulletManager, 500, pl, x, y, vx, vy));
+                    bullets.add(new ItemKhoanDat2(bulletManager, BulletDamage.ITEM_DRILL_2.damage(), pl, x, y, vx, vy));
                 }
 
                 // Item Dong Bang
@@ -544,7 +544,7 @@ public class BulletFactory {
                         return bullets;
                     }
                     pl.setLucky(false);
-                    bullets.add(new ItemKhoiDoc(bulletManager, 150, pl, x, y, vx, vy));
+                    bullets.add(new ItemKhoiDoc(bulletManager, BulletDamage.ITEM_POISON_SMOKE.damage(), pl, x, y, vx, vy));
                 }
 
                 // Item To nhen 2
@@ -555,7 +555,7 @@ public class BulletFactory {
                     int arg3 = angle - 5;
                     for (int i = 0; i < 3; i++, arg3 += 5) {
                         int[] traj = getInitTrajectory(pl, arg3, force, 20);
-                        bullets.add(new ItemToNhen(bulletManager, 300, pl, traj[0], traj[1], traj[2], traj[3]));
+                        bullets.add(new ItemToNhen(bulletManager, BulletDamage.ITEM_SPIDER_WEB_2.damage(), pl, traj[0], traj[1], traj[2], traj[3]));
                     }
                 }
 
@@ -565,7 +565,7 @@ public class BulletFactory {
                         return bullets;
                     }
                     pl.setLucky(false);
-                    bullets.add(new ItemBomHenGio(bulletManager, 600, pl, x, y, vx, vy));
+                    bullets.add(new ItemBomHenGio(bulletManager, BulletDamage.ITEM_TIME_BOMB.damage(), pl, x, y, vx, vy));
                 }
             }
         }
