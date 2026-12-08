@@ -1,6 +1,7 @@
 package com.teamobi.mobiarmy2.fight;
 
 import com.teamobi.mobiarmy2.entity.User;
+import com.teamobi.mobiarmy2.fight.boss.UFOPet;
 import com.teamobi.mobiarmy2.fight.bullet.ChickyBullet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -133,6 +134,13 @@ class BulletDamageGoldenTest {
         Player boss = newPlayer(characterId);
         boss.setUsedItemId((byte) usedItemId);
         assertAllDamage(damage, fire(boss, bullId, false, 1));
+    }
+
+    @Test
+    void ufoPetLaserDamage() {
+        UFOPet ufoPet = new UFOPet(fm, newPlayer(0), (short) 100, (short) 60);
+        assertEquals(600, BulletDamage.BOSS_UFO_PET_LASER.damage());
+        assertAllDamage(600, fire(ufoPet, 42, false, 1));
     }
 
     private Player newPlayer(int characterId) {

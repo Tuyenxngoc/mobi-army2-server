@@ -12,27 +12,24 @@ import lombok.Getter;
 public class UFOPet extends Boss {
     public static final int DEFAULT_HP = 550;
     public static final byte DEFAULT_SHOTS = 3;
-    public static final int DEFAULT_LASER_DAMAGE = 600;
     private static final int MIN_HOVER_OFFSET_Y = 150;
     private static final int MAX_HOVER_OFFSET_Y = 350;
 
     private final Player owner;
-    private final int laserDamage;
     private boolean readyToShoot;
     private byte remainingShots;
 
     public UFOPet(IFightManager fightManager, Player owner, short x, short y) {
-        this(fightManager, owner, x, y, DEFAULT_HP, DEFAULT_SHOTS, DEFAULT_LASER_DAMAGE);
+        this(fightManager, owner, x, y, DEFAULT_HP, DEFAULT_SHOTS);
     }
 
-    public UFOPet(IFightManager fightManager, Player owner, short x, short y, int maxHp, byte shots, int laserDamage) {
+    public UFOPet(IFightManager fightManager, Player owner, short x, short y, int maxHp, byte shots) {
         super(fightManager, (byte) 16, "UFO", x, y, (short) 51, (short) 46, maxHp, 0);
         this.owner = owner;
         this.isTeamBlue = owner != null && owner.isTeamBlue();
         this.isFlying = true;
         this.readyToShoot = false;
         this.remainingShots = shots;
-        this.laserDamage = laserDamage;
     }
 
     @Override

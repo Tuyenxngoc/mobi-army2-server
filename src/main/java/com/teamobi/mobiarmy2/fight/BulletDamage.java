@@ -4,66 +4,71 @@ import lombok.AccessLevel;
 import lombok.Getter;
 
 /**
- * Single source of base damage for bullets created by {@link BulletFactory}.
+ * Bảng damage gốc duy nhất cho mọi viên đạn do {@link BulletFactory} tạo ra.
  *
- * <p>Values are base damage before scaling: the bullet constructor multiplies by the shooter's
- * {@code damagePercent}, and {@link Player#collision} applies distance falloff, luck, clan and super-shot bonuses.
- * Only damage lives here; physics, impact radius and bullet patterns must match the client and stay in code.
+ * <p>Đây là damage <b>trước khi</b> cộng chỉ số: constructor của {@link Bullet} nhân thêm
+ * {@code damagePercent} của người bắn, sau đó {@link Player#collision} mới trừ theo khoảng cách
+ * và cộng các bonus (may mắn, item clan, đạn siêu cao).
+ *
+ * <p>Bảng chỉ chứa damage. Vật lý, bán kính nổ và số viên / góc toả đạn phải khớp với client
+ * nên vẫn để trong code, không đưa vào đây.
  */
 @Getter
 public enum BulletDamage {
-    // Súng nhân vật: khai báo damage thường và Pow, damage x2 tự tính từ damage thường.
+    // Súng nhân vật: (bullId, damage thường, damage Pow). Damage x2 tự tính = 75% damage thường.
     // Boss Robot (14) bắn chung GUNNER, TRIPLE, ROCKET: đổi damage các súng này là đổi luôn boss Robot.
     GUNNER(0, 280, 800),
     AKA(1, 145, 135),
-    TRIPLE(2, 100, 120),
+    TRIPLE(2, 100, 120),         // 3 tia
     KING_KONG(9, 105, 210),
     ROCKET(10, 107, 270),
     GRANOS(11, 62, 170),
     APACHE(17, 108, 230),
-    CHICKY(19, 150, 300),
-    CHICKY_EGG(20, 240, 480),
+    CHICKY(19, 150, 300),        // Chicky: đạn mẹ
+    CHICKY_EGG(20, 240, 480),    // Chicky: quả trứng thả ra từ đạn mẹ
     TAZRAN(21, 340, 800),
     MAGENTA(49, 410, 860),
 
-    // Item: damage cố định, không phụ thuộc nhân vật (sức mạnh người chơi đã có qua damagePercent).
+    // Item: (bullId, damage cố định). Không phụ thuộc nhân vật vì sức mạnh người chơi đã có qua damagePercent.
     // Boss dùng chung: Robot (14) bắn ITEM_DIG_BOMB, ITEM_GRENADE; Robot Spider (13) bắn ITEM_SPIDER_WEB, ITEM_LASER.
-    // Muốn chỉnh item mà không ảnh hưởng boss thì tách hằng số BOSS_ riêng và tách guard trong BulletFactory.
-    ITEM_B52(4, 600),
-    ITEM_DIG_BOMB(6, 200),
-    ITEM_GRENADE(7, 500),
-    ITEM_SPIDER_WEB(8, 300),
-    ITEM_LASER(14, 500),
-    ITEM_CANNON(16, 200),
-    ITEM_MOUSE_BOMB(22, 500),
-    ITEM_METEOR(23, 200),
-    ITEM_PIERCE(25, 500),
-    ITEM_MISSILE(26, 200),
-    ITEM_BULLET_RAIN(28, 200),
-    ITEM_SUICIDE(50, 1500),
-    ITEM_DRILL_2(52, 500),
-    ITEM_POISON_SMOKE(55, 150),
-    ITEM_SPIDER_WEB_2(56, 300),
-    ITEM_TIME_BOMB(57, 600),
+    // Muốn chỉnh item mà không ảnh hưởng boss thì tách hằng số BOSS_ riêng và tách điều kiện trong BulletFactory.
+    ITEM_B52(4, 600),            // Bom hủy diệt (B52)
+    ITEM_DIG_BOMB(6, 200),       // Bom phá đất
+    ITEM_GRENADE(7, 500),        // Lựu đạn
+    ITEM_SPIDER_WEB(8, 300),     // Tổ nhện
+    ITEM_LASER(14, 500),         // Laser
+    ITEM_CANNON(16, 200),        // Trái phá
+    ITEM_MOUSE_BOMB(22, 500),    // Chuột gắn bom
+    ITEM_METEOR(23, 200),        // Sao băng
+    ITEM_PIERCE(25, 500),        // Đạn xuyên đất
+    ITEM_MISSILE(26, 200),       // Tên lửa
+    ITEM_BULLET_RAIN(28, 200),   // Mưa đạn
+    ITEM_SUICIDE(50, 1500),      // Tự sát
+    ITEM_DRILL_2(52, 500),       // Khoan đất 2
+    ITEM_POISON_SMOKE(55, 150),  // Khói độc
+    ITEM_SPIDER_WEB_2(56, 300),  // Tổ nhện 2
+    ITEM_TIME_BOMB(57, 600),     // Bom hẹn giờ
 
-    // Boss: damage cố định
-    BOSS_SPIDER_SILK(8, 300),
-    BOSS_BIG_BOOM(31, 1000),
-    BOSS_SMALL_BOOM(32, 100),
-    BOSS_SPIDER_SHOT(33, 120),
-    BOSS_JUMP(35, 1200),
-    BOSS_TREX_ROCKET(37, 570),
-    BOSS_TREX_LASER(40, 220),
-    BOSS_TREX_WHITE(41, 200),
-    BOSS_UFO_LASER(42, 1000),
-    BOSS_BALLOON_GUN_BIG(43, 300),
-    BOSS_BALLOON_GUN(44, 100),
-    BOSS_BALLOON_LASER(45, 500),
-    BOSS_VENOMOUS_SPIDER_SHOT(47, 400);
+    // Boss: (bullId, damage cố định)
+    BOSS_SPIDER_SILK(8, 300),          // Nhện độc (22): thả tơ
+    BOSS_BIG_BOOM(31, 1000),           // Big Boom (12)
+    BOSS_SMALL_BOOM(32, 100),          // Small Boom (11)
+    BOSS_SPIDER_SHOT(33, 120),         // Robot Spider (13): đạn nhện
+    BOSS_JUMP(35, 1200),               // T-rex / Robot: nhảy đè
+    BOSS_TREX_ROCKET(37, 570),         // T-rex: tên lửa
+    BOSS_TREX_LASER(40, 220),          // T-rex: laser
+    BOSS_TREX_WHITE(41, 200),          // T-rex: đạn "white"
+    BOSS_UFO_LASER(42, 1000),          // UFO boss: laser
+    BOSS_UFO_PET_LASER(42, 600),       // UFO pet (gọi ra từ item): laser
+    BOSS_BALLOON_GUN_BIG(43, 300),     // Khinh khí cầu: súng lớn
+    BOSS_BALLOON_GUN(44, 100),         // Khinh khí cầu: súng nhỏ
+    BOSS_BALLOON_LASER(45, 500),       // Khinh khí cầu: laser
+    BOSS_VENOMOUS_SPIDER_SHOT(47, 400); // Nhện độc (22): bắn 5 tia
 
     private final int bullId;
     private final int normalDamage;
     private final int powDamage;
+    // true với item/boss: damage không đổi theo Pow hay x2
     @Getter(AccessLevel.NONE)
     private final boolean fixed;
 
@@ -82,14 +87,17 @@ public enum BulletDamage {
     }
 
     /**
-     * Base damage of an item or boss bullet, which does not vary with Pow or double shot.
+     * Damage gốc của đạn item hoặc boss — luôn cố định, không đổi theo Pow hay x2.
      */
     public int damage() {
         return normalDamage;
     }
 
     /**
-     * Base damage for one shot, picking Pow first, then double shot, then normal.
+     * Damage gốc của một phát bắn súng nhân vật. Thứ tự ưu tiên: Pow → x2 → thường.
+     *
+     * @param usePow     người bắn đang dùng tuyệt chiêu Pow
+     * @param doubleShot lượt này bắn 2 phát ({@code numShoot == 2})
      */
     public int damage(boolean usePow, boolean doubleShot) {
         if (usePow) {
@@ -99,10 +107,11 @@ public enum BulletDamage {
     }
 
     /**
-     * Damage per bullet when the turn fires twice: 75% of normal damage, rounded half up (e.g. 62 → 47).
-     * Item and boss entries return their fixed damage unchanged.
+     * Damage mỗi viên khi bắn x2: bằng 75% damage thường, làm tròn lên khi lẻ nửa (ví dụ 62 → 47, 150 → 113).
+     * Với item/boss thì trả nguyên damage cố định.
      */
     public int doubleShotDamage() {
+        // (n * 3 + 2) / 4 là phép tính số nguyên tương đương Math.round(n * 0.75), tránh sai số float
         return fixed ? normalDamage : (normalDamage * 3 + 2) / 4;
     }
 }

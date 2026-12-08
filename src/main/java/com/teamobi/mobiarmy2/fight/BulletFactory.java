@@ -435,7 +435,9 @@ public class BulletFactory {
                     if (characterId != 16) {
                         return bullets;
                     }
-                    int damage = (pl instanceof UFOPet ufoPet) ? ufoPet.getLaserDamage() : BulletDamage.BOSS_UFO_LASER.damage();
+                    int damage = (pl instanceof UFOPet)
+                            ? BulletDamage.BOSS_UFO_PET_LASER.damage()
+                            : BulletDamage.BOSS_UFO_LASER.damage();
                     Bullet bullet = new Bullet(bulletManager, (byte) 42, damage, pl, pl.getX(), pl.getY(), vx, vy,
                             profile.windPercent(), profile.gravity());
                     bullet.setCanSuperType(false);

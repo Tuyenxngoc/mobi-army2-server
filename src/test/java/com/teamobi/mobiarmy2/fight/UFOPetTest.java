@@ -408,7 +408,7 @@ class UFOPetTest {
         Player blue = fm.getPlayers()[0];
         Player red = fm.getPlayers()[1];
 
-        UFOPet ufo = new UFOPet(fm, blue, (short) 200, (short) 100, 100, (byte) 3, 600);
+        UFOPet ufo = new UFOPet(fm, blue, (short) 200, (short) 100, 100, (byte) 3);
         ufo.setIndex((byte) 8);
         fm.getPlayers()[8] = ufo;
         setField(fm, "totalPlayers", 9);
