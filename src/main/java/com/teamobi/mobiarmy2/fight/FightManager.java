@@ -43,6 +43,8 @@ public class FightManager implements IFightManager {
     private static final int MAX_ELEMENT_FIGHT = 100;
     private static final int MAX_USER_FIGHT = 8;
     private static final int MAX_PLAY_TIME = 30;
+    public static final byte ICE_FORTRESS_MAP_ID = 40;
+    public static final int ICE_FORTRESS_MAX_WAVES = 3;
     private static final byte[][] BOSS_COUNTS = {
             {4, 6, 6, 8, 8, 8, 10, 10},
             {4, 6, 6, 6, 8, 8, 10, 10},
@@ -113,6 +115,8 @@ public class FightManager implements IFightManager {
     private int redShotCount = 0;
     private int giftBoxSpawnedCount = 0;
     private int lastGiftBoxSpawnTurn = 0;
+    @Getter
+    private int bossWave = 1;
     private final int[] previousPlayerHp = new int[MAX_USER_FIGHT];
     @Getter
     private FightPhase phase = FightPhase.NOT_STARTED;
@@ -526,6 +530,7 @@ public class FightManager implements IFightManager {
         redShotCount = 0;
         giftBoxSpawnedCount = 0;
         lastGiftBoxSpawnTurn = 0;
+        bossWave = 1;
         Arrays.fill(previousPlayerHp, -1);
         phase = FightPhase.NOT_STARTED;
         currentMatch = null;
@@ -1324,6 +1329,21 @@ public class FightManager implements IFightManager {
                     spawnBosses.add(boss);
                 }
             }
+
+            case ICE_FORTRESS_MAP_ID -> {// Pháo đài băng - Đợt 1/3
+                bossWave = 1;
+                int pairCount = Math.min(2, 1 + (playerCount - 1) / 3);
+                short[] boomX = {640, 810};
+                short[] spiderX = {780, 880, 500};
+                short[] spiderY = {285, 285, 250};
+                for (int i = 0; i < pairCount; i++) {
+                    spawnBosses.add(new BigBoom(this, boomX[i % boomX.length], (short) 410, 1000));
+                    spawnBosses.add(new RobotSpider(this, spiderX[i % spiderX.length], spiderY[i % spiderY.length], 1100));
+                }
+                if (playerCount >= 7) {
+                    spawnBosses.add(new RobotSpider(this, spiderX[2], spiderY[2], 1100));
+                }
+            }
         }
 
         // Thêm boss vào danh sách
@@ -1464,6 +1484,7 @@ public class FightManager implements IFightManager {
 
         // Spawn boss phát sinh trong lượt (ví dụ Ghost2 phân tách ở map 39) trước khi kiểm tra thắng/thua
         flushPendingBosses();
+        maybeSpawnNextBossWave();
 
         // Kiểm tra kết quả trận đấu
         MatchResult result = getMatchResult();
@@ -1618,6 +1639,7 @@ public class FightManager implements IFightManager {
             }
 
             flushPendingBosses();
+            maybeSpawnNextBossWave();
 
             MatchResult result = getMatchResult();
             if (result != null) {
@@ -1704,6 +1726,75 @@ public class FightManager implements IFightManager {
         }
         spawnBosses(pendingBosses);
         pendingBosses.clear();
+    }
+
+    private void maybeSpawnNextBossWave() {
+        if (!isBossRoom() || getMatchMapId() != ICE_FORTRESS_MAP_ID || bossWave >= ICE_FORTRESS_MAX_WAVES) {
+            return;
+        }
+        if (!hasAlivePlayer() || hasAliveBoss()) {
+            return;
+        }
+
+        bossWave++;
+        byte playerCount = currentMatch != null ? currentMatch.numPlayers() : 1;
+        List<Boss> waveBosses = new ArrayList<>();
+
+        if (bossWave == 2) {
+            int count = playerCount >= 4 ? 2 : 1;
+            short[] robotX = {810, 720};
+            short[] robotY = {285, 410};
+            short[] ufoX = {640, 860};
+            short[] ufoY = {90, 70};
+            for (int i = 0; i < count; i++) {
+                waveBosses.add(new Robot(this, robotX[i], robotY[i], 2400));
+                waveBosses.add(new UFO(this, ufoX[i], ufoY[i], 1600));
+            }
+            sendWaveAnnouncement("Pháo đài băng - Đợt 2/3: Robot và UFO xuất hiện!");
+        } else if (bossWave == 3) {
+            waveBosses.add(new TRex(this, (short) 660, (short) 410, 5500));
+            int ghostCount = playerCount >= 4 ? 3 : 2;
+            short[] ghostX = {600, 780, 480};
+            short[] ghostY = {80, 60, 50};
+            for (int i = 0; i < ghostCount; i++) {
+                waveBosses.add(new Ghost(this, ghostX[i], ghostY[i], 1200));
+            }
+            sendWaveAnnouncement("Pháo đài băng - Đợt 3/3 (Trùm cuối): T-Rex Máy và Ma Băng xuất hiện!");
+        }
+
+        spawnBosses(waveBosses);
+    }
+
+    private boolean hasAlivePlayer() {
+        for (int i = 0; i < MAX_USER_FIGHT; i++) {
+            Player player = players[i];
+            if (player != null && !player.isDead()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasAliveBoss() {
+        for (int i = MAX_USER_FIGHT; i < totalPlayers; i++) {
+            Boss boss = (Boss) players[i];
+            if (boss != null && !boss.isDead() && !(boss instanceof UFOPet)
+                    && !INVALID_CHARACTER_IDS.contains(boss.getCharacterId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void sendWaveAnnouncement(String message) {
+        if (fightWait == null || messageSender == null) {
+            return;
+        }
+        for (User user : fightWait.getUsers()) {
+            if (user != null && !user.isBot()) {
+                messageSender.sendServerMessage(user, message);
+            }
+        }
     }
 
     private void spawnBosses(List<Boss> bosses) {
@@ -2317,8 +2408,8 @@ public class FightManager implements IFightManager {
                 return 68;
             }
 
-            // Khí cầu: Vàng
-            case 36 -> {
+            // Khí cầu & Pháo đài băng: Vàng
+            case 36, ICE_FORTRESS_MAP_ID -> {
                 return 66;
             }
 

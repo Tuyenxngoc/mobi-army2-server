@@ -30,7 +30,7 @@ public class ResourceMessageHandler extends BaseMessageHandler {
     }
 
     public void getBigImage(Message ms) throws IOException {
-        int id = ms.reader().readByte();
+        int id = ms.reader().readUnsignedByte();
         ms = new Message(Cmd.GET_BIG_IMAGE);
         DataOutputStream ds = ms.writer();
         ds.writeByte(id);
@@ -48,7 +48,7 @@ public class ResourceMessageHandler extends BaseMessageHandler {
     public void getMaterialIconMessage(Message ms) throws IOException {
         DataInputStream dis = ms.reader();
         byte typeIcon = dis.readByte();
-        byte iconId = dis.readByte();
+        int iconId = dis.readUnsignedByte();
 
         byte indexIcon = 0;
         byte[] data = null;

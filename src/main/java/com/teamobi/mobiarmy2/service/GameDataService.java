@@ -10,6 +10,7 @@ import com.teamobi.mobiarmy2.server.CaptionManager;
 import com.teamobi.mobiarmy2.server.CharacterManager;
 import com.teamobi.mobiarmy2.server.EquipmentManager;
 import com.teamobi.mobiarmy2.server.MapManager;
+import com.teamobi.mobiarmy2.server.RoomManager;
 import com.teamobi.mobiarmy2.util.TeamImageOutput;
 import com.teamobi.mobiarmy2.util.Utils;
 import lombok.extern.slf4j.Slf4j;
@@ -18,8 +19,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 @Slf4j
@@ -55,13 +60,13 @@ public class GameDataService {
     }
 
     public void setCacheMaps() {
-        Map<Byte, ArmyMap> sortedMaps = new TreeMap<>(MapManager.ARMY_MAPS);
+        List<ArmyMap> orderedMaps = getOrderedMapsForCache();
 
         try (ByteArrayOutputStream bas = new ByteArrayOutputStream();
              DataOutputStream ds = new DataOutputStream(bas)) {
-            ds.writeByte(sortedMaps.size());
+            ds.writeByte(orderedMaps.size());
 
-            for (ArmyMap armyMap : sortedMaps.values()) {
+            for (ArmyMap armyMap : orderedMaps) {
                 ds.writeByte(armyMap.getId());
                 ds.writeShort(armyMap.getData().length);
                 ds.write(armyMap.getData());
@@ -79,6 +84,22 @@ public class GameDataService {
         } catch (IOException e) {
             log.error(e.getMessage());
         }
+    }
+
+    /**
+     * Sắp xếp toàn bộ map PvP đứng trước nhóm map Boss (mỗi nhóm tăng dần theo mapId)
+     * để danh sách tên map {@code MM.mapName[curMapIndex + length]} trên client khớp đúng thứ tự icon.
+     */
+    public static List<ArmyMap> getOrderedMapsForCache() {
+        Set<Byte> bossIds = new HashSet<>();
+        for (byte id : RoomManager.BOSS_ROOM_MAP_ID) {
+            bossIds.add(id);
+        }
+        List<ArmyMap> ordered = new ArrayList<>(MapManager.ARMY_MAPS.values());
+        ordered.sort(Comparator
+                .comparingInt((ArmyMap m) -> bossIds.contains(m.getId()) ? 1 : 0)
+                .thenComparingInt(ArmyMap::getId));
+        return ordered;
     }
 
     public void setCacheEquipments() {
