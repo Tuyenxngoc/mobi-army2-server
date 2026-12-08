@@ -51,6 +51,10 @@ public class FightManager implements IFightManager {
     public static final byte NUCLEAR_CORE_MAP_ID = 42;
     public static final int NUCLEAR_CORE_ENERGY_LEAK_INTERVAL = 4;
     public static final int NUCLEAR_CORE_ENERGY_LEAK_ANGRY = 20;
+    public static final byte VOLCANIC_CORE_MAP_ID = 43;
+    public static final int VOLCANIC_POISON_INTERVAL = 4;
+    public static final short VOLCANIC_HIGH_GROUND_MAX_Y = 220;
+    public static final int VOLCANIC_HIGH_GROUND_BONUS_ANGRY = 10;
     private static final byte[][] BOSS_COUNTS = {
             {4, 6, 6, 8, 8, 8, 10, 10},
             {4, 6, 6, 6, 8, 8, 10, 10},
@@ -1383,6 +1387,28 @@ public class FightManager implements IFightManager {
                     spawnBosses.add(new BigBoom(this, boomX[i], boomY[i], 1100));
                 }
             }
+
+            case VOLCANIC_CORE_MAP_ID -> {// Núi lửa dung nham
+                int robotSpiderCount = playerCount >= 3 ? 3 : 2;
+                short[] rsX = {700, 875, 900};
+                short[] rsY = {174, 306, 434};
+                for (int i = 0; i < robotSpiderCount; i++) {
+                    spawnBosses.add(new RobotSpider(this, rsX[i], rsY[i], 1400));
+                }
+
+                short[] vsX = {526, 536};
+                short[] vsY = {290, 434};
+                for (int i = 0; i < vsX.length; i++) {
+                    spawnBosses.add(new VenomousSpider(this, vsX[i], vsY[i], 1600));
+                }
+
+                int boomCount = playerCount >= 4 ? 2 : 1;
+                short[] bX = {805, 460};
+                short[] bY = {434, 434};
+                for (int i = 0; i < boomCount; i++) {
+                    spawnBosses.add(new BigBoom(this, bX[i], bY[i], 1200));
+                }
+            }
         }
 
         // Thêm boss vào danh sách
@@ -1526,6 +1552,7 @@ public class FightManager implements IFightManager {
         maybeSpawnNextBossWave();
         maybeSummonCursedIslandReinforcement();
         maybeTriggerNuclearEnergyLeak();
+        maybeTriggerVolcanicAbyssPoison();
 
         // Kiểm tra kết quả trận đấu
         MatchResult result = getMatchResult();
@@ -1553,7 +1580,11 @@ public class FightManager implements IFightManager {
         } else {
             Player player = players[playerTurn];
             player.resetValueInNewTurn();
-            player.updateAngry(10);
+            int turnAngry = 10;
+            if (isBossRoom() && getMatchMapId() == VOLCANIC_CORE_MAP_ID && player.getY() <= VOLCANIC_HIGH_GROUND_MAX_Y) {
+                turnAngry += VOLCANIC_HIGH_GROUND_BONUS_ANGRY;
+            }
+            player.updateAngry(turnAngry);
             if (player.isUpdateAngry()) {
                 sendAngryUpdate(player.getIndex());
             }
@@ -1881,6 +1912,46 @@ public class FightManager implements IFightManager {
             }
         }
         sendWaveAnnouncement("Lò phản ứng rò rỉ năng lượng: Toàn đội +20 tức giận!");
+    }
+
+    private void maybeTriggerVolcanicAbyssPoison() {
+        if (!isBossRoom() || getMatchMapId() != VOLCANIC_CORE_MAP_ID) {
+            return;
+        }
+        if (turnCount <= 0 || turnCount % VOLCANIC_POISON_INTERVAL != 0) {
+            return;
+        }
+        if (!hasAlivePlayer() || !hasAliveBoss()) {
+            return;
+        }
+        byte lowestIndex = -1;
+        Player lowestPlayer = null;
+        for (byte i = 0; i < MAX_USER_FIGHT; i++) {
+            Player player = players[i];
+            if (player == null || player.isDead() || player.isPoisoned()) {
+                continue;
+            }
+            if (lowestPlayer == null || player.getY() > lowestPlayer.getY()) {
+                lowestPlayer = player;
+                lowestIndex = i;
+            }
+        }
+        if (lowestPlayer == null) {
+            return;
+        }
+        Boss sourceBoss = null;
+        for (int i = MAX_USER_FIGHT; i < totalPlayers; i++) {
+            if (players[i] instanceof Boss boss && !boss.isDead()) {
+                sourceBoss = boss;
+                break;
+            }
+        }
+        lowestPlayer.setPoisoned(true);
+        lowestPlayer.setPoisonSource(sourceBoss);
+        lowestPlayer.setUpdatePoison(false);
+        sendPoisonUpdate(lowestIndex);
+        String name = lowestPlayer.getUser() != null ? lowestPlayer.getUser().getUsername() : "Chiến binh";
+        sendWaveAnnouncement("Núi lửa phun khí độc đáy vực: " + name + " bị trúng độc! Hãy chiếm tầng cao!");
     }
 
     private void sendWaveAnnouncement(String message) {
@@ -2505,8 +2576,8 @@ public class FightManager implements IFightManager {
                 return 68;
             }
 
-            // Khí cầu, Pháo đài băng, Đảo nguyền rủa & Lò phản ứng: Vàng
-            case 36, ICE_FORTRESS_MAP_ID, CURSED_ISLAND_MAP_ID, NUCLEAR_CORE_MAP_ID -> {
+            // Khí cầu, Pháo đài băng, Đảo nguyền rủa, Lò phản ứng & Núi lửa dung nham: Vàng
+            case 36, ICE_FORTRESS_MAP_ID, CURSED_ISLAND_MAP_ID, NUCLEAR_CORE_MAP_ID, VOLCANIC_CORE_MAP_ID -> {
                 return 66;
             }
 
