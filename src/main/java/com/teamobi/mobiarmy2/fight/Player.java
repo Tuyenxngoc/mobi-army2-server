@@ -258,6 +258,9 @@ public class Player {
     }
 
     public synchronized void updateAngry(int addAngry) {
+        if (addAngry > 0 && isInAngryBoostZone()) {
+            addAngry *= 2;
+        }
         int next = angry + addAngry;
         if (next < 0) {
             next = 0;
@@ -269,6 +272,17 @@ public class Player {
             angry = newAngry;
             isUpdateAngry = true;
         }
+    }
+
+    private boolean isInAngryBoostZone() {
+        if (this instanceof Boss) {
+            return false;
+        }
+        if (fightManager instanceof IFightManager fm && fm.getMatchMapId() == 38) {
+            FightMapManager map = fm.getFightMapManager();
+            return map != null && map.isOnBrick(x, y, 103);
+        }
+        return false;
     }
 
     public int applyClanXpMultiplier(int addXP) {

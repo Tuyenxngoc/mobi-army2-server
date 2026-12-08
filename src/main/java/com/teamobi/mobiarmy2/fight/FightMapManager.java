@@ -167,6 +167,18 @@ public class FightMapManager {
         mapTiles.add(mapTile);
     }
 
+    public boolean isOnBrick(short x, short y, int brickId) {
+        for (MapTile tile : mapTiles) {
+            if (tile.getBrickId() != brickId) {
+                continue;
+            }
+            if (tile.isCollision(x, y) || tile.isCollision(x, (short) (y + 1))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public short[] getRandomPosition(int leftMargin, int rightMargin, int topMargin, int bottomMargin) {
         short x = (short) RandomUtil.nextInt(leftMargin, (width - rightMargin));
         short y = (short) RandomUtil.nextInt(topMargin, (height - bottomMargin));

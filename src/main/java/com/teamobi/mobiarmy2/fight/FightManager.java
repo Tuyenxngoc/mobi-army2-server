@@ -453,7 +453,17 @@ public class FightManager implements IFightManager {
 
             // Khi đấu boss thì cấm dùng 1 số item
             if (isBossRoom() && UNAUTHORIZED_ITEMS.contains(itemIndex)) {
-                messageSender.sendMoneyErrorMessage(player.getUser(), GameString.ITEM_UNAUTHORIZED);
+                if (messageSender != null) {
+                    messageSender.sendMoneyErrorMessage(player.getUser(), GameString.ITEM_UNAUTHORIZED);
+                }
+                return;
+            }
+
+            // Map Nghĩa trang 1 (map 38) cấm dùng item bay (itemIndex == 1)
+            if (getMatchMapId() == 38 && itemIndex == 1) {
+                if (messageSender != null) {
+                    messageSender.sendMoneyErrorMessage(player.getUser(), GameString.ITEM_UNAUTHORIZED);
+                }
                 return;
             }
 
