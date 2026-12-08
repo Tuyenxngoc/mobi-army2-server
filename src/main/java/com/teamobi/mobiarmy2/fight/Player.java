@@ -2,6 +2,7 @@ package com.teamobi.mobiarmy2.fight;
 
 import com.teamobi.mobiarmy2.constant.DailyMissionType;
 import com.teamobi.mobiarmy2.entity.User;
+import com.teamobi.mobiarmy2.fight.boss.Ghost2;
 import com.teamobi.mobiarmy2.fight.boss.GiftBox;
 import com.teamobi.mobiarmy2.fight.boss.GiftBoxFalling;
 import com.teamobi.mobiarmy2.fight.boss.UFOPet;
@@ -596,10 +597,15 @@ public class Player {
                 }
             }
             case 26 -> {
-                // Player players = new Ghost2(fightManager, (byte) (fightMNG.allCount +
-                // fightMNG.bullMNG.addboss.size()), 1800 + (fightMNG.getLevelTeam() * 10),
-                // (short) (Until.nextInt(100, fightMNG.mapMNG.Width - 100)), (short)
-                // Until.nextInt(150));
+                if (fightManager instanceof IFightManager fm && fm.getMatchMapId() == 39) {
+                    FightMapManager map = fm.getFightMapManager();
+                    int maxX = (map != null ? map.getWidth() : 0) - 100;
+                    for (int i = 0; i < 2; i++) {
+                        short spawnX = maxX >= 100 ? (short) RandomUtil.nextInt(100, maxX) : this.x;
+                        short spawnY = (short) RandomUtil.nextInt(150);
+                        fm.addPendingBoss(new Ghost2(fm, spawnX, spawnY, this.maxHp));
+                    }
+                }
             }
         }
 

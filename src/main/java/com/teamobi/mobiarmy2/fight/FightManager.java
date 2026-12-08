@@ -602,8 +602,12 @@ public class FightManager implements IFightManager {
                 && redShotCount >= MIN_GIFT_BOX_SHOTS_PER_TEAM;
     }
 
-    private byte getMatchMapId() {
-        return currentMatch != null ? currentMatch.mapId() : fightWait.getEffectiveMapId();
+    @Override
+    public byte getMatchMapId() {
+        if (currentMatch != null) {
+            return currentMatch.mapId();
+        }
+        return fightWait != null ? fightWait.getEffectiveMapId() : -1;
     }
 
     private int getMatchMoney() {
@@ -1448,6 +1452,9 @@ public class FightManager implements IFightManager {
         // Theo dõi số lượt liên tiếp không có sát thương (chống câu giờ trong PvP)
         updateNoDamageTurns();
 
+        // Spawn boss phát sinh trong lượt (ví dụ Ghost2 phân tách ở map 39) trước khi kiểm tra thắng/thua
+        flushPendingBosses();
+
         // Kiểm tra kết quả trận đấu
         MatchResult result = getMatchResult();
         if (result != null) {
@@ -1523,9 +1530,8 @@ public class FightManager implements IFightManager {
         // Spawn hộp quà ngẫu nhiên trong PvP (nếu đủ điều kiện)
         maybeSpawnGiftBox();
 
-        // Spawn boss nếu có
-        spawnBosses(pendingBosses);
-        pendingBosses.clear();
+        // Spawn boss nếu có (ví dụ hộp quà PvP vừa được tạo)
+        flushPendingBosses();
 
         // Random gió
         updateWind();
@@ -1600,6 +1606,8 @@ public class FightManager implements IFightManager {
             if (!current.isDead()) {
                 return true;
             }
+
+            flushPendingBosses();
 
             MatchResult result = getMatchResult();
             if (result != null) {
@@ -1678,6 +1686,14 @@ public class FightManager implements IFightManager {
                 isBossTurn = false;
             }
         }
+    }
+
+    private void flushPendingBosses() {
+        if (pendingBosses.isEmpty()) {
+            return;
+        }
+        spawnBosses(pendingBosses);
+        pendingBosses.clear();
     }
 
     private void spawnBosses(List<Boss> bosses) {

@@ -24,6 +24,10 @@ public interface IFightManager extends IFightBase {
 
     void addPendingBoss(Boss player);
 
+    default byte getMatchMapId() {
+        return -1;
+    }
+
     void sendUpdateCoordinates(byte index);
 
     void sendCapture(byte index, byte toIndex);
