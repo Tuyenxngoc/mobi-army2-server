@@ -31,7 +31,7 @@ public class FightWait {
     public static final int GAME_END_WAIT_TIME_MS = 3000;
     public static final int PLAYER_JOIN_WAIT_TIME_MS = 3000;
     public static final byte RANDOM_MAP_ID = 27;
-    public static final Set<Byte> EXTRA_PVP_MAPS = Set.of((byte) 51, (byte) 52, (byte) 53);
+    public static final Set<Byte> EXTRA_PVP_MAPS = Set.of((byte) 51, (byte) 52, (byte) 53, (byte) 54);
     private static final Set<Byte> RANDOM_MAP_EXCLUDED = Set.of(
             RANDOM_MAP_ID, (byte) 30, (byte) 31, (byte) 32, (byte) 33,
             (byte) 34, (byte) 35, (byte) 36, (byte) 37, (byte) 38, (byte) 39, (byte) 40, (byte) 41, (byte) 42, (byte) 43
@@ -930,9 +930,9 @@ public class FightWait {
             }
         }
 
-        // Client cũ (không có offset +21 cho PvP index > 29) gửi 30..32 -> ánh xạ sang 51..53
+        // Client cũ (không có offset +21 cho PvP index > 29) gửi 30..33 -> ánh xạ sang 51..54
         boolean isPvpRoom = room.getType() != 5;
-        if (isPvpRoom && mapIdSet >= 30 && mapIdSet <= 32) {
+        if (isPvpRoom && mapIdSet >= 30 && mapIdSet <= 33) {
             mapIdSet = (byte) (mapIdSet + 21);
         }
 

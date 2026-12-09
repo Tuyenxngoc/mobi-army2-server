@@ -31,7 +31,8 @@ class NewPvpMapsTest {
         String[][] maps = {
                 {"51", "Trung thu", "52_trungthu.map"},
                 {"52", "Đêm trăng", "53_demtrang.map"},
-                {"53", "Rừng ma", "54_rungma.map"}
+                {"53", "Rừng ma", "54_rungma.map"},
+                {"54", "Đền cổ sa mạc", "58_dencosamac.map"}
         };
 
         for (String[] entry : maps) {
@@ -86,10 +87,11 @@ class NewPvpMapsTest {
         addStubMap((byte) 51, "Trung thu");
         addStubMap((byte) 52, "Đêm trăng");
         addStubMap((byte) 53, "Rừng ma");
+        addStubMap((byte) 54, "Đền cổ sa mạc");
 
         List<ArmyMap> ordered = GameDataService.getOrderedMapsForCache();
         List<Byte> ids = ordered.stream().map(ArmyMap::getId).toList();
-        assertEquals(List.of((byte) 0, (byte) 29, (byte) 51, (byte) 52, (byte) 53, (byte) 30, (byte) 40), ids);
+        assertEquals(List.of((byte) 0, (byte) 29, (byte) 51, (byte) 52, (byte) 53, (byte) 54, (byte) 30, (byte) 40), ids);
     }
 
     @Test
@@ -115,21 +117,25 @@ class NewPvpMapsTest {
                 throw new RuntimeException(e);
             }
 
-            // Direct v245 IDs 51..53
+            // Direct v245 IDs 51..54
             fw.setMap(101, (byte) 51);
             assertEquals(51, fw.getMapId());
             fw.setMap(101, (byte) 52);
             assertEquals(52, fw.getMapId());
             fw.setMap(101, (byte) 53);
             assertEquals(53, fw.getMapId());
+            fw.setMap(101, (byte) 54);
+            assertEquals(54, fw.getMapId());
 
-            // Legacy JAR indices 30..32 auto-translated to 51..53
+            // Legacy JAR indices 30..33 auto-translated to 51..54
             fw.setMap(101, (byte) 30);
             assertEquals(51, fw.getMapId());
             fw.setMap(101, (byte) 31);
             assertEquals(52, fw.getMapId());
             fw.setMap(101, (byte) 32);
             assertEquals(53, fw.getMapId());
+            fw.setMap(101, (byte) 33);
+            assertEquals(54, fw.getMapId());
         } finally {
             ctx.clearDependencies();
         }
