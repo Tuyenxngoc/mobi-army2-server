@@ -57,6 +57,8 @@ class NewPvpMapsTest {
             fm.loadMapId(mapId);
             assertTrue(fm.getWidth() > 0 && fm.getHeight() > 0);
             assertTrue(fm.getMapTiles().size() > 0);
+            assertTrue(fm.getMapTiles().size() <= 127,
+                    "Map " + fileName + " has " + fm.getMapTiles().size() + " tiles (> 127 overflows signed byte on client)");
             for (MapTile tile : fm.getMapTiles()) {
                 assertNotNull(tile.getImage(), "Missing brick image for brickId=" + tile.getBrickId() + " in " + fileName);
             }
